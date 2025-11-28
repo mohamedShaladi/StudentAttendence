@@ -1,0 +1,198 @@
+@page "/students"
+@rendermode InteractiveServer
+@using StudentAttendence.Domain.Entities
+@using StudentAttendence.Domain.Enums
+@using StudentAttendence.Application.Services
+@using Microsoft.AspNetCore.Components.Web
+@inject IStudentService StudentService
+@inject NavigationManager Navigation
+
+<PageTitle>الطلاب</PageTitle>
+
+<div class="container mt-4">
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            <strong>نجح!</strong> @successMessage
+            <button type="button" class="btn-close" @onclick="DismissSuccessMessage" aria-label="Close"></button>
+        </div>
+    }
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>الطلاب</h2>
+        <a href="/students/create" class="btn btn-primary">
+            <i class="bi bi-plus-circle"></i> إضافة طالب جديد
+        </a>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">جاري التحميل...</span>
+            </div>
+        </div>
+    }
+    else if (students == null || !students.Any())
+    {
+        <div class="alert alert-info">
+            <p>لا يوجد طلاب مسجلين حالياً.</p>
+            <a href="/students/create" class="btn btn-primary">إضافة طالب جديد</a>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-striped table-hover">
+                <thead>
+                    <tr>
+                        <th>الرقم</th>
+                        <th>رقم الطالب</th>
+                        <th>الاسم الكامل</th>
+                        <th>البريد الإلكتروني</th>
+                        <th>رقم الهاتف</th>
+                        <th>القسم</th>
+                        <th>حالة الدراسة</th>
+                        <th>تاريخ التسجيل</th>
+                        <th>الإجراءات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var student in students)
+                    {
+                        <tr>
+                            <td>@student.Id</td>
+                            <td>@student.StudentNumber</td>
+                            <td>@student.FullName</td>
+                            <td>@student.Email</td>
+                            <td>@student.PhoneNumber</td>
+                            <td>@student.Department</td>
+                            <td>
+                                <span class="badge @GetStatusBadgeClass(student.StudyStatus)">
+                                    @student.StudyStatus
+                                </span>
+                            </td>
+                            <td>@student.EnrollmentDate.ToString("yyyy-MM-dd")</td>
+                            <td>
+                                <div class="btn-group" role="group">
+                                    <a href="/students/edit/@student.Id" class="btn btn-sm btn-outline-primary">
+                                        <i class="bi bi-pencil"></i> تعديل
+                                    </a>
+                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => ShowDeleteConfirmation(student)">
+                                        <i class="bi bi-trash"></i> حذف
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@if (showDeleteModal && studentToDelete != null)
+{
+    <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">تأكيد الحذف</h5>
+                    <button type="button" class="btn-close" @onclick="CancelDelete"></button>
+                </div>
+                <div class="modal-body">
+                    <p>هل أنت متأكد من حذف الطالب <strong>@studentToDelete.FullName</strong> (رقم الطالب: @studentToDelete.StudentNumber)؟</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CancelDelete">إلغاء</button>
+                    <button type="button" class="btn btn-danger" @onclick="ConfirmDelete">حذف</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private IEnumerable<Student>? students;
+    private bool isLoading = true;
+    private bool showDeleteModal = false;
+    private Student? studentToDelete;
+    private string? successMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Check for success message in query string
+        var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
+        if (Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query).TryGetValue("success", out var success))
+        {
+            successMessage = success.ToString();
+        }
+        await LoadStudents();
+    }
+
+    private async Task LoadStudents()
+    {
+        isLoading = true;
+        try
+        {
+            students = await StudentService.GetAllAsync();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading students: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ShowDeleteConfirmation(Student student)
+    {
+        studentToDelete = student;
+        showDeleteModal = true;
+    }
+
+    private void CancelDelete()
+    {
+        showDeleteModal = false;
+        studentToDelete = null;
+    }
+
+    private async Task ConfirmDelete()
+    {
+        if (studentToDelete != null)
+        {
+            try
+            {
+                await StudentService.DeleteAsync(studentToDelete.Id);
+                showDeleteModal = false;
+                studentToDelete = null;
+                successMessage = "تم حذف الطالب بنجاح";
+                await LoadStudents();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error deleting student: {ex.Message}");
+            }
+        }
+    }
+
+    private void DismissSuccessMessage()
+    {
+        successMessage = null;
+        Navigation.NavigateTo("/students", forceLoad: false);
+    }
+
+    private string GetStatusBadgeClass(StudyStatus status)
+    {
+        return status switch
+        {
+            StudyStatus.مستمر => "bg-success",
+            StudyStatus.منقطع => "bg-warning",
+            StudyStatus.مفصول => "bg-danger",
+            StudyStatus.خريج => "bg-info",
+            _ => "bg-secondary"
+        };
+    }
+}
+

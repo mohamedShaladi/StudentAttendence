@@ -1,0 +1,149 @@
+@page "/faculty-members/edit/{Id:int}"
+@rendermode InteractiveServer
+@using StudentAttendence.Domain.Entities
+@using StudentAttendence.Application.Services
+@inject IFacultyMemberService FacultyMemberService
+@inject NavigationManager Navigation
+
+<PageTitle>تعديل عضو هيئة تدريس</PageTitle>
+
+<div class="container mt-4">
+    @if (isLoading)
+    {
+        <div class="text-center">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">جاري التحميل...</span>
+            </div>
+        </div>
+    }
+    else if (facultyMember == null)
+    {
+        <div class="alert alert-warning">
+            <p>عضو هيئة التدريس غير موجود.</p>
+            <a href="/faculty-members" class="btn btn-primary">العودة إلى القائمة</a>
+        </div>
+    }
+    else
+    {
+        <div class="row justify-content-center">
+            <div class="col-md-8">
+                <div class="card">
+                    <div class="card-header">
+                        <h3>تعديل عضو هيئة تدريس</h3>
+                    </div>
+                    <div class="card-body">
+                        <EditForm Model="@facultyMember" OnValidSubmit="@HandleValidSubmit">
+                            <DataAnnotationsValidator />
+                            <ValidationSummary class="text-danger" />
+
+                            <div class="mb-3">
+                                <label class="form-label">الاسم الأول <span class="text-danger">*</span></label>
+                                <InputText @bind-Value="facultyMember.FirstName" class="form-control" />
+                                <ValidationMessage For="@(() => facultyMember.FirstName)" />
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">اسم العائلة <span class="text-danger">*</span></label>
+                                <InputText @bind-Value="facultyMember.LastName" class="form-control" />
+                                <ValidationMessage For="@(() => facultyMember.LastName)" />
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">البريد الإلكتروني <span class="text-danger">*</span></label>
+                                <InputText @bind-Value="facultyMember.Email" class="form-control" type="email" />
+                                <ValidationMessage For="@(() => facultyMember.Email)" />
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">رقم الهاتف</label>
+                                <InputText @bind-Value="facultyMember.PhoneNumber" class="form-control" />
+                                <ValidationMessage For="@(() => facultyMember.PhoneNumber)" />
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">القسم <span class="text-danger">*</span></label>
+                                <InputText @bind-Value="facultyMember.Department" class="form-control" />
+                                <ValidationMessage For="@(() => facultyMember.Department)" />
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">المنصب</label>
+                                <InputText @bind-Value="facultyMember.Title" class="form-control" />
+                                <ValidationMessage For="@(() => facultyMember.Title)" />
+                            </div>
+
+                            <div class="d-flex gap-2">
+                                <button type="submit" class="btn btn-primary" disabled="@isSubmitting">
+                                    @if (isSubmitting)
+                                    {
+                                        <span class="spinner-border spinner-border-sm me-2"></span>
+                                    }
+                                    حفظ التغييرات
+                                </button>
+                                <a href="/faculty-members" class="btn btn-secondary">إلغاء</a>
+                            </div>
+                        </EditForm>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private FacultyMember? facultyMember;
+    private bool isLoading = true;
+    private bool isSubmitting = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadFacultyMember();
+    }
+
+    private async Task LoadFacultyMember()
+    {
+        isLoading = true;
+        try
+        {
+            facultyMember = await FacultyMemberService.GetByIdAsync(Id);
+            if (facultyMember == null)
+            {
+                // Member not found
+            }
+        }
+        catch (Exception ex)
+        {
+            // Handle error - in production, use proper logging
+            Console.WriteLine($"Error loading faculty member: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        if (facultyMember == null) return;
+
+        isSubmitting = true;
+        try
+        {
+            await FacultyMemberService.UpdateAsync(facultyMember);
+            Navigation.NavigateTo("/faculty-members?success=تم تحديث بيانات عضو هيئة التدريس بنجاح");
+        }
+        catch (Exception ex)
+        {
+            // Handle error - in production, use proper logging and user feedback
+            Console.WriteLine($"Error updating faculty member: {ex.Message}");
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+}
+

@@ -1,0 +1,173 @@
+@page "/students/edit/{Id:int}"
+@rendermode InteractiveServer
+@using StudentAttendence.Domain.Entities
+@using StudentAttendence.Domain.Enums
+@using StudentAttendence.Application.Services
+@inject IStudentService StudentService
+@inject NavigationManager Navigation
+
+<PageTitle>تعديل طالب</PageTitle>
+
+<div class="container mt-4">
+    @if (isLoading)
+    {
+        <div class="text-center">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">جاري التحميل...</span>
+            </div>
+        </div>
+    }
+    else if (student == null)
+    {
+        <div class="alert alert-warning">
+            <p>الطالب غير موجود.</p>
+            <a href="/students" class="btn btn-primary">العودة إلى القائمة</a>
+        </div>
+    }
+    else
+    {
+        <div class="row justify-content-center">
+            <div class="col-md-8">
+                <div class="card">
+                    <div class="card-header">
+                        <h3>تعديل طالب</h3>
+                    </div>
+                    <div class="card-body">
+                        <EditForm Model="@student" OnValidSubmit="@HandleValidSubmit">
+                            <DataAnnotationsValidator />
+                            <ValidationSummary class="text-danger" />
+
+                            <div class="mb-3">
+                                <label class="form-label">الاسم الأول <span class="text-danger">*</span></label>
+                                <InputText @bind-Value="student.FirstName" class="form-control" />
+                                <ValidationMessage For="@(() => student.FirstName)" />
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">اسم العائلة <span class="text-danger">*</span></label>
+                                <InputText @bind-Value="student.LastName" class="form-control" />
+                                <ValidationMessage For="@(() => student.LastName)" />
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">رقم الطالب <span class="text-danger">*</span></label>
+                                <InputText @bind-Value="student.StudentNumber" class="form-control" />
+                                <ValidationMessage For="@(() => student.StudentNumber)" />
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">البريد الإلكتروني <span class="text-danger">*</span></label>
+                                <InputText @bind-Value="student.Email" class="form-control" type="email" />
+                                <ValidationMessage For="@(() => student.Email)" />
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">رقم الهاتف</label>
+                                <InputText @bind-Value="student.PhoneNumber" class="form-control" />
+                                <ValidationMessage For="@(() => student.PhoneNumber)" />
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">القسم <span class="text-danger">*</span></label>
+                                <InputText @bind-Value="student.Department" class="form-control" />
+                                <ValidationMessage For="@(() => student.Department)" />
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">حالة الدراسة <span class="text-danger">*</span></label>
+                                <InputSelect @bind-Value="student.StudyStatus" class="form-select">
+                                    @foreach (var status in Enum.GetValues<StudyStatus>())
+                                    {
+                                        <option value="@status">@status</option>
+                                    }
+                                </InputSelect>
+                                <ValidationMessage For="@(() => student.StudyStatus)" />
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">تاريخ التسجيل <span class="text-danger">*</span></label>
+                                <InputDate @bind-Value="enrollmentDate" class="form-control" />
+                                <ValidationMessage For="@(() => student.EnrollmentDate)" />
+                            </div>
+
+                            <div class="d-flex gap-2">
+                                <button type="submit" class="btn btn-primary" disabled="@isSubmitting">
+                                    @if (isSubmitting)
+                                    {
+                                        <span class="spinner-border spinner-border-sm me-2"></span>
+                                    }
+                                    حفظ التغييرات
+                                </button>
+                                <a href="/students" class="btn btn-secondary">إلغاء</a>
+                            </div>
+                        </EditForm>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private Student? student;
+    private bool isLoading = true;
+    private bool isSubmitting = false;
+    private DateOnly enrollmentDate;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadStudent();
+    }
+
+    private async Task LoadStudent()
+    {
+        isLoading = true;
+        try
+        {
+            student = await StudentService.GetByIdAsync(Id);
+            if (student != null)
+            {
+                enrollmentDate = DateOnly.FromDateTime(student.EnrollmentDate);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading student: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+        private async Task HandleValidSubmit()
+        {
+            if (student == null) return;
+
+            isSubmitting = true;
+            try
+            {
+                // Convert EnrollmentDate to UTC
+                var enrollmentDateTime = enrollmentDate.ToDateTime(TimeOnly.MinValue);
+                if (enrollmentDateTime.Kind == DateTimeKind.Unspecified)
+                {
+                    enrollmentDateTime = DateTime.SpecifyKind(enrollmentDateTime, DateTimeKind.Utc);
+                }
+                student.EnrollmentDate = enrollmentDateTime.ToUniversalTime();
+                await StudentService.UpdateAsync(student);
+                Navigation.NavigateTo("/students?success=تم تحديث بيانات الطالب بنجاح");
+            }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error updating student: {ex.Message}");
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+}
+

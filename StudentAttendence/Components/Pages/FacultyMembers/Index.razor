@@ -1,0 +1,179 @@
+@page "/faculty-members"
+@rendermode InteractiveServer
+@using StudentAttendence.Domain.Entities
+@using StudentAttendence.Application.Services
+@using Microsoft.AspNetCore.Components.Web
+@inject IFacultyMemberService FacultyMemberService
+@inject NavigationManager Navigation
+
+<PageTitle>أعضاء هيئة التدريس</PageTitle>
+
+<div class="container mt-4">
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            <strong>نجح!</strong> @successMessage
+            <button type="button" class="btn-close" @onclick="DismissSuccessMessage" aria-label="Close"></button>
+        </div>
+    }
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>أعضاء هيئة التدريس</h2>
+        <a href="/faculty-members/create" class="btn btn-primary">
+            <i class="bi bi-plus-circle"></i> إضافة عضو جديد
+        </a>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">جاري التحميل...</span>
+            </div>
+        </div>
+    }
+    else if (facultyMembers == null || !facultyMembers.Any())
+    {
+        <div class="alert alert-info">
+            <p>لا توجد أعضاء هيئة تدريس مسجلين حالياً.</p>
+            <a href="/faculty-members/create" class="btn btn-primary">إضافة عضو جديد</a>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-striped table-hover">
+                <thead>
+                    <tr>
+                        <th>الرقم</th>
+                        <th>الاسم الكامل</th>
+                        <th>البريد الإلكتروني</th>
+                        <th>رقم الهاتف</th>
+                        <th>القسم</th>
+                        <th>المنصب</th>
+                        <th>الإجراءات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var member in facultyMembers)
+                    {
+                        <tr>
+                            <td>@member.Id</td>
+                            <td>@member.FullName</td>
+                            <td>@member.Email</td>
+                            <td>@member.PhoneNumber</td>
+                            <td>@member.Department</td>
+                            <td>@member.Title</td>
+                            <td>
+                                <div class="btn-group" role="group">
+                                    <a href="/faculty-members/edit/@member.Id" class="btn btn-sm btn-outline-primary">
+                                        <i class="bi bi-pencil"></i> تعديل
+                                    </a>
+                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => ShowDeleteConfirmation(member)">
+                                        <i class="bi bi-trash"></i> حذف
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@if (showDeleteModal && memberToDelete != null)
+{
+    <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">تأكيد الحذف</h5>
+                    <button type="button" class="btn-close" @onclick="CancelDelete"></button>
+                </div>
+                <div class="modal-body">
+                    <p>هل أنت متأكد من حذف عضو هيئة التدريس <strong>@memberToDelete.FullName</strong>؟</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CancelDelete">إلغاء</button>
+                    <button type="button" class="btn btn-danger" @onclick="ConfirmDelete">حذف</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private IEnumerable<FacultyMember>? facultyMembers;
+    private bool isLoading = true;
+    private bool showDeleteModal = false;
+    private FacultyMember? memberToDelete;
+    private string? successMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Check for success message in query string
+        var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
+        if (Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query).TryGetValue("success", out var success))
+        {
+            successMessage = success.ToString();
+        }
+        await LoadFacultyMembers();
+    }
+
+    private async Task LoadFacultyMembers()
+    {
+        isLoading = true;
+        try
+        {
+            facultyMembers = await FacultyMemberService.GetAllAsync();
+        }
+        catch (Exception ex)
+        {
+            // Handle error - in production, use proper logging
+            Console.WriteLine($"Error loading faculty members: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ShowDeleteConfirmation(FacultyMember member)
+    {
+        memberToDelete = member;
+        showDeleteModal = true;
+    }
+
+    private void CancelDelete()
+    {
+        showDeleteModal = false;
+        memberToDelete = null;
+    }
+
+    private async Task ConfirmDelete()
+    {
+        if (memberToDelete != null)
+        {
+            try
+            {
+                await FacultyMemberService.DeleteAsync(memberToDelete.Id);
+                showDeleteModal = false;
+                memberToDelete = null;
+                successMessage = "تم حذف عضو هيئة التدريس بنجاح";
+                await LoadFacultyMembers();
+            }
+            catch (Exception ex)
+            {
+                // Handle error - in production, use proper logging
+                Console.WriteLine($"Error deleting faculty member: {ex.Message}");
+            }
+        }
+    }
+
+    private void DismissSuccessMessage()
+    {
+        successMessage = null;
+        Navigation.NavigateTo("/faculty-members", forceLoad: false);
+    }
+}
+
