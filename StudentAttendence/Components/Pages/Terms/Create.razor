@@ -1,0 +1,120 @@
+@page "/terms/create"
+@rendermode InteractiveServer
+@using StudentAttendence.Domain.Entities
+@using StudentAttendence.Domain.Enums
+@using StudentAttendence.Application.Services
+@inject ITermService TermService
+@inject NavigationManager Navigation
+
+<PageTitle>إضافة فصل</PageTitle>
+
+<div class="container mt-4">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card">
+                <div class="card-header">
+                    <h3>إضافة فصل دراسي</h3>
+                </div>
+                <div class="card-body">
+                    <EditForm Model="@term" OnValidSubmit="@HandleValidSubmit">
+                        <DataAnnotationsValidator />
+                        <ValidationSummary class="text-danger" />
+
+                        @if (!string.IsNullOrEmpty(errorMessage))
+                        {
+                            <div class="alert alert-danger" role="alert">
+                                @errorMessage
+                            </div>
+                        }
+
+                        <div class="mb-3">
+                            <label class="form-label">سنة البداية <span class="text-danger">*</span></label>
+                            <InputNumber @bind-Value="term.BeginYear" class="form-control" />
+                            <ValidationMessage For="@(() => term.BeginYear)" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">سنة النهاية</label>
+                            <input class="form-control" value="@endYear" disabled />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">نوع الترم <span class="text-danger">*</span></label>
+                            <InputSelect @bind-Value="term.TermType" class="form-select">
+                                @foreach (var t in Enum.GetValues<TermType>())
+                                {
+                                    <option value="@t">@t</option>
+                                }
+                            </InputSelect>
+                            <ValidationMessage For="@(() => term.TermType)" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">كود الترم</label>
+                            <input class="form-control" value="@termCode" disabled />
+                        </div>
+
+                        <div class="d-flex gap-2">
+                            <button type="submit" class="btn btn-primary" disabled="@isSubmitting">
+                                @if (isSubmitting)
+                                {
+                                    <span class="spinner-border spinner-border-sm me-2"></span>
+                                }
+                                حفظ
+                            </button>
+                            <a href="/terms" class="btn btn-secondary">إلغاء</a>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private Term term = new();
+    private bool isSubmitting = false;
+    private string? errorMessage;
+    private int endYear => term.BeginYear + 1;
+    private string termCode => BuildTermCode(term.BeginYear, term.TermType);
+
+    protected override void OnInitialized()
+    {
+        term.BeginYear = DateTime.Today.Year;
+        term.EndYear = endYear;
+    }
+
+    private static string BuildTermCode(int beginYear, TermType termType)
+    {
+        var end = beginYear + 1;
+        return $"{beginYear % 100:00}{end % 100:00}-{(int)termType}";
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        isSubmitting = true;
+        errorMessage = null;
+        try
+        {
+            // server will enforce EndYear + Code too, but we keep model consistent client-side
+            term.EndYear = endYear;
+
+            await TermService.CreateAsync(term);
+            Navigation.NavigateTo("/terms?success=تم إضافة الترم بنجاح");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"حدث خطأ أثناء إضافة الترم: {ex.Message}";
+            if (ex.InnerException != null)
+            {
+                errorMessage += $" - {ex.InnerException.Message}";
+            }
+            Console.WriteLine($"Error creating term: {ex.Message}");
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+}
+

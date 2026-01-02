@@ -1,0 +1,145 @@
+@page "/subjects/edit/{Id:int}"
+@rendermode InteractiveServer
+@using StudentAttendence.Domain.Entities
+@using StudentAttendence.Application.Services
+@inject ISubjectService SubjectService
+@inject NavigationManager Navigation
+
+<PageTitle>تعديل مادة</PageTitle>
+
+<div class="container mt-4">
+    @if (isLoading)
+    {
+        <div class="text-center">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">جاري التحميل...</span>
+            </div>
+        </div>
+    }
+    else if (subject == null)
+    {
+        <div class="alert alert-warning">
+            <p>المادة غير موجودة.</p>
+            <a href="/subjects" class="btn btn-primary">العودة إلى القائمة</a>
+        </div>
+    }
+    else
+    {
+        <div class="row justify-content-center">
+            <div class="col-md-8">
+                <div class="card">
+                    <div class="card-header">
+                        <h3>تعديل مادة دراسية</h3>
+                    </div>
+                    <div class="card-body">
+                        <EditForm Model="@subject" OnValidSubmit="@HandleValidSubmit">
+                            <DataAnnotationsValidator />
+                            <ValidationSummary class="text-danger" />
+
+                            @if (!string.IsNullOrEmpty(errorMessage))
+                            {
+                                <div class="alert alert-danger" role="alert">
+                                    @errorMessage
+                                </div>
+                            }
+
+                            <div class="mb-3">
+                                <label class="form-label">رمز المادة <span class="text-danger">*</span></label>
+                                <InputText @bind-Value="subject.Symbol" class="form-control" />
+                                <ValidationMessage For="@(() => subject.Symbol)" />
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">اسم المادة <span class="text-danger">*</span></label>
+                                <InputText @bind-Value="subject.Name" class="form-control" />
+                                <ValidationMessage For="@(() => subject.Name)" />
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">عدد الوحدات الدراسية <span class="text-danger">*</span></label>
+                                <InputNumber @bind-Value="subject.Units" class="form-control" />
+                                <ValidationMessage For="@(() => subject.Units)" />
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">عدد الساعات الاسبوعية <span class="text-danger">*</span></label>
+                                <InputNumber @bind-Value="subject.WeeklyHours" class="form-control" />
+                                <ValidationMessage For="@(() => subject.WeeklyHours)" />
+                            </div>
+
+                            <div class="d-flex gap-2">
+                                <button type="submit" class="btn btn-primary" disabled="@isSubmitting">
+                                    @if (isSubmitting)
+                                    {
+                                        <span class="spinner-border spinner-border-sm me-2"></span>
+                                    }
+                                    حفظ التغييرات
+                                </button>
+                                <a href="/subjects" class="btn btn-secondary">إلغاء</a>
+                            </div>
+                        </EditForm>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private Subject? subject;
+    private bool isLoading = true;
+    private bool isSubmitting = false;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadSubject();
+    }
+
+    private async Task LoadSubject()
+    {
+        isLoading = true;
+        try
+        {
+            subject = await SubjectService.GetByIdAsync(Id);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading subject: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        if (subject == null) return;
+
+        isSubmitting = true;
+        errorMessage = null;
+        try
+        {
+            await SubjectService.UpdateAsync(subject);
+            Navigation.NavigateTo("/subjects?success=تم تحديث بيانات المادة بنجاح");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"حدث خطأ أثناء تحديث المادة: {ex.Message}";
+            if (ex.InnerException != null)
+            {
+                errorMessage += $" - {ex.InnerException.Message}";
+            }
+            Console.WriteLine($"Error updating subject: {ex.Message}");
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+}
+

@@ -1,0 +1,99 @@
+@page "/subjects/create"
+@rendermode InteractiveServer
+@using StudentAttendence.Domain.Entities
+@using StudentAttendence.Application.Services
+@inject ISubjectService SubjectService
+@inject NavigationManager Navigation
+
+<PageTitle>إضافة مادة</PageTitle>
+
+<div class="container mt-4">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card">
+                <div class="card-header">
+                    <h3>إضافة مادة دراسية جديدة</h3>
+                </div>
+                <div class="card-body">
+                    <EditForm Model="@subject" OnValidSubmit="@HandleValidSubmit">
+                        <DataAnnotationsValidator />
+                        <ValidationSummary class="text-danger" />
+
+                        @if (!string.IsNullOrEmpty(errorMessage))
+                        {
+                            <div class="alert alert-danger" role="alert">
+                                @errorMessage
+                            </div>
+                        }
+
+                        <div class="mb-3">
+                            <label class="form-label">رمز المادة <span class="text-danger">*</span></label>
+                            <InputText @bind-Value="subject.Symbol" class="form-control" />
+                            <ValidationMessage For="@(() => subject.Symbol)" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">اسم المادة <span class="text-danger">*</span></label>
+                            <InputText @bind-Value="subject.Name" class="form-control" />
+                            <ValidationMessage For="@(() => subject.Name)" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">عدد الوحدات الدراسية <span class="text-danger">*</span></label>
+                            <InputNumber @bind-Value="subject.Units" class="form-control" />
+                            <ValidationMessage For="@(() => subject.Units)" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">عدد الساعات الاسبوعية <span class="text-danger">*</span></label>
+                            <InputNumber @bind-Value="subject.WeeklyHours" class="form-control" />
+                            <ValidationMessage For="@(() => subject.WeeklyHours)" />
+                        </div>
+
+                        <div class="d-flex gap-2">
+                            <button type="submit" class="btn btn-primary" disabled="@isSubmitting">
+                                @if (isSubmitting)
+                                {
+                                    <span class="spinner-border spinner-border-sm me-2"></span>
+                                }
+                                حفظ
+                            </button>
+                            <a href="/subjects" class="btn btn-secondary">إلغاء</a>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private Subject subject = new();
+    private bool isSubmitting = false;
+    private string? errorMessage;
+
+    private async Task HandleValidSubmit()
+    {
+        isSubmitting = true;
+        errorMessage = null;
+        try
+        {
+            await SubjectService.CreateAsync(subject);
+            Navigation.NavigateTo("/subjects?success=تم إضافة المادة بنجاح");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"حدث خطأ أثناء إضافة المادة: {ex.Message}";
+            if (ex.InnerException != null)
+            {
+                errorMessage += $" - {ex.InnerException.Message}";
+            }
+            Console.WriteLine($"Error creating subject: {ex.Message}");
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+}
+

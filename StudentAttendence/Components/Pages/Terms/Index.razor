@@ -1,0 +1,883 @@
+@page "/terms"
+@rendermode InteractiveServer
+@using StudentAttendence.Domain.Entities
+@using StudentAttendence.Domain.Enums
+@using StudentAttendence.Application.Services
+@inject ITermService TermService
+@inject IStudentService StudentService
+@inject ISubjectService SubjectService
+@inject IFacultyMemberService FacultyMemberService
+@inject ISubjectTermService SubjectTermService
+@inject NavigationManager Navigation
+
+<PageTitle>الفصول الدراسية</PageTitle>
+
+<div class="container mt-4">
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            <strong>نجح!</strong> @successMessage
+            <button type="button" class="btn-close" @onclick="DismissSuccessMessage" aria-label="Close"></button>
+        </div>
+    }
+
+    @if (isLoading)
+    {
+        <div class="text-center">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">جاري التحميل...</span>
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- Fixed right panel: list of terms (sticks next to navbar) -->
+        <div class="terms-sidebar">
+            <div class="card h-100">
+                <div class="card-header">
+                    <h5 class="mb-0">الفصول</h5>
+                </div>
+                <div class="card-body">
+                    @if (SidebarTerms == null || SidebarTerms.Count == 0)
+                    {
+                        <div class="alert alert-info">
+                            <p class="mb-0">لا توجد فصول بعد.</p>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="list-group">
+                            @foreach (var t in SidebarTerms)
+                            {
+                                var isActive = selectedTermId == t.Id;
+                                <div class="list-group-item d-flex justify-content-between align-items-center @(isActive ? "active" : "")">
+                                    <div class="d-flex flex-column gap-1">
+                                        <span dir="ltr">@($"{t.EndYear}-{t.BeginYear}")</span>
+                                        <small>@t.TermType</small>
+                                    </div>
+                                    <button class="btn btn-sm @(isActive ? "btn-light" : "btn-outline-primary")" @onclick="() => SelectTerm(t.Id)">عرض</button>
+                                </div>
+                            }
+                        </div>
+                    }
+
+                    <div class="d-grid mt-3">
+                        <button class="btn btn-primary" @onclick="OpenAddModal">
+                            إضافة فصل
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="terms-main">
+            <div class="row g-4">
+                <div class="col-12">
+                    @if (selectedTerm == null)
+                    {
+                        <div class="alert alert-info">
+                            <p class="mb-0">اضغط "عرض" على أي فصل من القائمة اليمنى لعرض التفاصيل.</p>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="card mb-3">
+                            <div class="card-header d-flex justify-content-between align-items-center">
+                                <h5 class="mb-0">الفصل الدراسي</h5>
+                                <button class="btn btn-sm btn-outline-danger" @onclick="() => ShowDeleteConfirmation(selectedTerm)">
+                                    حذف
+                                </button>
+                            </div>
+                            <div class="card-body">
+                                <div class="row g-3">
+                                    <div class="col-12 col-md-6">
+                                        <div class="text-muted">سنة البداية</div>
+                                        <div>@selectedTerm.BeginYear</div>
+                                    </div>
+                                    <div class="col-12 col-md-6">
+                                        <div class="text-muted">سنة النهاية</div>
+                                        <div>@selectedTerm.EndYear</div>
+                                    </div>
+                                    <div class="col-12 col-md-6">
+                                        <div class="text-muted">نوع الفصل</div>
+                                        <div>@selectedTerm.TermType</div>
+                                    </div>
+                                    <div class="col-12 col-md-6">
+                                        <div class="text-muted">رمز الفصل</div>
+                                        <div dir="ltr">@selectedTerm.Code</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <ul class="nav nav-tabs mb-3">
+                            <li class="nav-item">
+                                <button type="button" class="nav-link @(activeTab == TermTab.Students ? "active" : "")" @onclick="() => activeTab = TermTab.Students">الطلبة</button>
+                            </li>
+                            <li class="nav-item">
+                                <button type="button" class="nav-link @(activeTab == TermTab.Subjects ? "active" : "")" @onclick="() => activeTab = TermTab.Subjects">المواد</button>
+                            </li>
+                            <li class="nav-item">
+                                <button type="button" class="nav-link @(activeTab == TermTab.Schedule ? "active" : "")" @onclick="() => activeTab = TermTab.Schedule">الجدول الدراسي</button>
+                            </li>
+                        </ul>
+
+                        @if (activeTab == TermTab.Students)
+                        {
+                            @if (isStudentsLoading)
+                            {
+                                <div class="text-center">
+                                    <div class="spinner-border" role="status">
+                                        <span class="visually-hidden">جاري التحميل...</span>
+                                    </div>
+                                </div>
+                            }
+                            else if (allStudents == null || allStudents.Count == 0)
+                            {
+                                <div class="alert alert-info">
+                                    <p class="mb-0">لا يوجد طلاب.</p>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="table-responsive">
+                                    <table class="table table-striped table-hover">
+                                        <thead>
+                                            <tr>
+                                                <th>داخل الفصل</th>
+                                                <th>رقم الطالب</th>
+                                                <th>اسم الطالب</th>
+                                                <th>حالة الدراسة</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var s in allStudents)
+                                            {
+                                                var isChecked = assignedStudentIds.Contains(s.Id);
+                                                <tr>
+                                                    <td>
+                                                        <input type="checkbox"
+                                                               checked="@isChecked"
+                                                               @onchange="(e) => OnStudentToggle(s.Id, e)" />
+                                                    </td>
+                                                    <td>@s.StudentNumber</td>
+                                                    <td>@s.FullName</td>
+                                                    <td>@s.StudyStatus</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            }
+                        }
+                        else
+                        {
+                            @if (activeTab == TermTab.Subjects)
+                            {
+                                <div class="d-flex justify-content-between align-items-center mb-3">
+                                    <h5 class="mb-0">المواد</h5>
+                                    <button class="btn btn-primary" @onclick="OpenAddSubjectModal">إضافة</button>
+                                </div>
+
+                                @if (!string.IsNullOrEmpty(subjectsErrorMessage))
+                                {
+                                    <div class="alert alert-danger" role="alert">@subjectsErrorMessage</div>
+                                }
+
+                                @if (isSubjectTermsLoading)
+                                {
+                                    <div class="text-center">
+                                        <div class="spinner-border" role="status">
+                                            <span class="visually-hidden">جاري التحميل...</span>
+                                        </div>
+                                    </div>
+                                }
+                                else if (subjectTerms == null || subjectTerms.Count == 0)
+                                {
+                                    <div class="alert alert-info">
+                                        <p class="mb-0">لا توجد مواد مضافة لهذا الترم.</p>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="table-responsive">
+                                        <table class="table table-striped table-hover">
+                                            <thead>
+                                                <tr>
+                                                    <th>رمز المادة</th>
+                                                    <th>اسم المادة</th>
+                                                    <th>المجموعات</th>
+                                                    <th>إجراء</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var st in subjectTerms)
+                                                {
+                                                    <tr>
+                                                        <td>@st.Subject.Symbol</td>
+                                                        <td>@st.Subject.Name</td>
+                                                        <td>@(st.Groups?.Count ?? 0)</td>
+                                                        <td>
+                                                            <button class="btn btn-sm btn-outline-primary" @onclick="() => OpenEditSubjectModal(st.Id)">تعديل</button>
+                                                        </td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                }
+                            }
+                            else
+                            {
+                                <div class="alert alert-secondary">
+                                    <p class="mb-0">سيتم تنفيذ هذا التبويب لاحقاً.</p>
+                                </div>
+                            }
+                        }
+                    }
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@if (showSubjectModal)
+{
+    <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" tabindex="-1">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">@subjectModalTitle</h5>
+                    <button type="button" class="btn-close" @onclick="CloseSubjectModal"></button>
+                </div>
+                <div class="modal-body">
+                    @if (!string.IsNullOrEmpty(subjectModalError))
+                    {
+                        <div class="alert alert-danger" role="alert">@subjectModalError</div>
+                    }
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-12 col-md-6">
+                            <label class="form-label">الترم</label>
+                            <input class="form-control" value="@($"{selectedTerm?.EndYear}-{selectedTerm?.BeginYear} {selectedTerm?.TermType}")" disabled />
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label">المادة</label>
+                            @if (isEditingSubjectTerm)
+                            {
+                                <input class="form-control" value="@($"{selectedSubject?.Symbol} - {selectedSubject?.Name}")" disabled />
+                            }
+                            else
+                            {
+                                <select class="form-select" @bind="selectedSubjectId">
+                                    <option value="0">اختر مادة...</option>
+                                    @foreach (var s in allSubjects)
+                                    {
+                                        <option value="@s.Id">@($"{s.Symbol} - {s.Name}")</option>
+                                    }
+                                </select>
+                            }
+                        </div>
+                    </div>
+
+                    <h6>المجموعات (لازم واحد على الأقل)</h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle">
+                            <thead>
+                                <tr>
+                                    <th>اسم المجموعة</th>
+                                    <th>عضو هيئة التدريس</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in groupRows)
+                                {
+                                    <tr @key="row.Key">
+                                        <td style="min-width: 180px;">
+                                            <select class="form-select" @bind="row.GroupName">
+                                                @foreach (var gn in Enum.GetValues<GroupName>())
+                                                {
+                                                    <option value="@gn">@GetGroupNameLabel(gn)</option>
+                                                }
+                                            </select>
+                                        </td>
+                                        <td style="min-width: 220px;">
+                                            <select class="form-select" @bind="row.FacultyMemberId">
+                                                <option value="0">اختر...</option>
+                                                @foreach (var fm in allFacultyMembers)
+                                                {
+                                                    <option value="@fm.Id">@fm.FullName</option>
+                                                }
+                                            </select>
+                                        </td>
+                                        <td class="text-end" style="width: 1%;">
+                                            <button type="button" class="btn btn-sm btn-outline-danger" disabled="@(groupRows.Count == 1)" @onclick="() => RemoveGroupRow(row)">حذف</button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <button type="button" class="btn btn-outline-secondary" @onclick="AddGroupRow">إضافة مجموعة</button>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseSubjectModal">إلغاء</button>
+                    <button type="button" class="btn btn-primary" disabled="@isSavingSubjectModal" @onclick="SaveSubjectModal">
+                        @if (isSavingSubjectModal)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2"></span>
+                        }
+                        حفظ
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (showDeleteModal && termToDelete != null)
+{
+    <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">تأكيد الحذف</h5>
+                    <button type="button" class="btn-close" @onclick="CancelDelete"></button>
+                </div>
+                <div class="modal-body">
+                    <p>هل أنت متأكد من حذف الترم <strong>@termToDelete.Code</strong>؟</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CancelDelete">إلغاء</button>
+                    <button type="button" class="btn btn-danger" @onclick="ConfirmDelete">حذف</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (showAddModal)
+{
+    <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">إضافة فصل</h5>
+                    <button type="button" class="btn-close" @onclick="CloseAddModal"></button>
+                </div>
+                <div class="modal-body">
+                    <EditForm Model="@newTerm" OnValidSubmit="@HandleAddTerm">
+                        <DataAnnotationsValidator />
+                        <ValidationSummary class="text-danger" />
+
+                        @if (!string.IsNullOrEmpty(addErrorMessage))
+                        {
+                            <div class="alert alert-danger" role="alert">
+                                @addErrorMessage
+                            </div>
+                        }
+
+                        <div class="mb-3">
+                            <label class="form-label">سنة البداية <span class="text-danger">*</span></label>
+                            <InputNumber @bind-Value="newTerm.BeginYear" class="form-control" disabled="@(!canChooseBeginYearAndType)" />
+                            <ValidationMessage For="@(() => newTerm.BeginYear)" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">سنة النهاية</label>
+                            <input class="form-control" value="@ComputedEndYear" disabled />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">نوع الترم <span class="text-danger">*</span></label>
+                            <InputSelect @bind-Value="newTerm.TermType" class="form-select" disabled="@(!canChooseBeginYearAndType)">
+                                @foreach (var tt in Enum.GetValues<TermType>())
+                                {
+                                    <option value="@tt">@tt</option>
+                                }
+                            </InputSelect>
+                            <ValidationMessage For="@(() => newTerm.TermType)" />
+                        </div>
+
+                        <div class="mb-0">
+                            <label class="form-label">كود الترم</label>
+                            <input class="form-control" value="@ComputedCode" disabled />
+                        </div>
+                    </EditForm>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseAddModal">إلغاء</button>
+                    <button type="button" class="btn btn-primary" @onclick="SubmitAddForm" disabled="@isAdding">
+                        @if (isAdding)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2"></span>
+                        }
+                        إضافة
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private IEnumerable<Term>? terms;
+    private List<Term>? sortedTerms;
+    private List<Term>? SidebarTerms;
+    private bool isLoading = true;
+    private bool showDeleteModal = false;
+    private Term? termToDelete;
+    private string? successMessage;
+
+    private Term newTerm = new();
+    private bool canChooseBeginYearAndType = true;
+    private bool isAdding = false;
+    private string? addErrorMessage;
+    private bool showAddModal = false;
+
+    private int ComputedEndYear => newTerm.BeginYear + 1;
+    private string ComputedCode => BuildTermCode(newTerm.BeginYear, newTerm.TermType);
+
+    private int? selectedTermId;
+    private Term? selectedTerm;
+    private TermTab activeTab = TermTab.Students;
+
+    private enum TermTab
+    {
+        Students,
+        Subjects,
+        Schedule
+    }
+
+    private bool isStudentsLoading = false;
+    private List<Student>? allStudents;
+    private HashSet<int> assignedStudentIds = new();
+
+    private bool isSubjectTermsLoading = false;
+    private List<SubjectTerm>? subjectTerms;
+    private string? subjectsErrorMessage;
+
+    private bool showSubjectModal = false;
+    private bool isEditingSubjectTerm = false;
+    private bool isSavingSubjectModal = false;
+    private string subjectModalTitle = "إضافة مادة";
+    private string? subjectModalError;
+    private int selectedSubjectId = 0;
+    private Subject? selectedSubject;
+    private int? editingSubjectTermId;
+
+    private List<Subject> allSubjects = new();
+    private List<FacultyMember> allFacultyMembers = new();
+
+    private class GroupRow
+    {
+        public Guid Key { get; set; } = Guid.NewGuid();
+        public int? Id { get; set; }
+        public GroupName GroupName { get; set; } = GroupName.المجموعة_أ;
+        public int FacultyMemberId { get; set; }
+    }
+
+    private List<GroupRow> groupRows = new() { new GroupRow() };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
+        if (Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query).TryGetValue("success", out var success))
+        {
+            successMessage = success.ToString();
+        }
+
+        await LoadTerms();
+    }
+
+    private async Task LoadTerms()
+    {
+        isLoading = true;
+        try
+        {
+            terms = await TermService.GetAllAsync();
+            sortedTerms = (terms ?? Enumerable.Empty<Term>())
+                .OrderByDescending(t => t.BeginYear)
+                .ThenByDescending(t => t.TermType)
+                .ToList();
+
+            SidebarTerms = (terms ?? Enumerable.Empty<Term>())
+                .OrderBy(t => t.BeginYear)
+                .ThenBy(t => t.TermType) // خريف=1 then ربيع=2
+                .ToList();
+
+            InitializeNewTermDefaults();
+
+            // Default select latest term if none selected
+            if (selectedTermId == null && sortedTerms.Count > 0)
+            {
+                await SelectTerm(sortedTerms[0].Id);
+            }
+            else if (selectedTermId != null && (terms?.Any(t => t.Id == selectedTermId) ?? false))
+            {
+                await LoadSelectedTerm(selectedTermId.Value);
+            }
+            else
+            {
+                selectedTermId = null;
+                selectedTerm = null;
+                assignedStudentIds.Clear();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading terms: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void InitializeNewTermDefaults()
+    {
+        addErrorMessage = null;
+
+        // If it's the first term: user can choose BeginYear + TermType
+        if (sortedTerms == null || sortedTerms.Count == 0)
+        {
+            canChooseBeginYearAndType = true;
+            newTerm = new Term
+            {
+                BeginYear = DateTime.Today.Year,
+                TermType = TermType.خريف
+            };
+            return;
+        }
+
+        // Otherwise: default to the next term in sequence:
+        // 2627-1 (خريف) => 2627-2 (ربيع) => 2728-1 (خريف)
+        var last = sortedTerms
+            .OrderBy(t => t.BeginYear)
+            .ThenBy(t => t.TermType) // خريف=1 then ربيع=2
+            .Last();
+
+        canChooseBeginYearAndType = false;
+
+        if (last.TermType == TermType.خريف)
+        {
+            newTerm = new Term
+            {
+                BeginYear = last.BeginYear,
+                TermType = TermType.ربيع
+            };
+        }
+        else
+        {
+            newTerm = new Term
+            {
+                BeginYear = last.BeginYear + 1,
+                TermType = TermType.خريف
+            };
+        }
+    }
+
+    private static string BuildTermCode(int beginYear, TermType termType)
+    {
+        var endYear = beginYear + 1;
+        return $"{beginYear % 100:00}{endYear % 100:00}-{(int)termType}";
+    }
+
+    private async Task HandleAddTerm()
+    {
+        isAdding = true;
+        addErrorMessage = null;
+        try
+        {
+            // Keep computed fields consistent; service also enforces these.
+            newTerm.EndYear = ComputedEndYear;
+            newTerm.Code = ComputedCode;
+
+            await TermService.CreateAsync(newTerm);
+            successMessage = "تم إضافة الترم بنجاح";
+            showAddModal = false;
+            await LoadTerms();
+        }
+        catch (Exception ex)
+        {
+            addErrorMessage = $"حدث خطأ أثناء إضافة الترم: {ex.Message}";
+            if (ex.InnerException != null)
+            {
+                addErrorMessage += $" - {ex.InnerException.Message}";
+            }
+            Console.WriteLine($"Error creating term: {ex.Message}");
+        }
+        finally
+        {
+            isAdding = false;
+        }
+    }
+
+    private void OpenAddModal()
+    {
+        // refresh defaults based on current last term
+        InitializeNewTermDefaults();
+        showAddModal = true;
+    }
+
+    private void CloseAddModal()
+    {
+        showAddModal = false;
+        addErrorMessage = null;
+    }
+
+    private async Task SubmitAddForm()
+    {
+        await HandleAddTerm();
+    }
+
+    private void ShowDeleteConfirmation(Term term)
+    {
+        termToDelete = term;
+        showDeleteModal = true;
+    }
+
+    private void CancelDelete()
+    {
+        showDeleteModal = false;
+        termToDelete = null;
+    }
+
+    private async Task ConfirmDelete()
+    {
+        if (termToDelete != null)
+        {
+            try
+            {
+                var deletedId = termToDelete.Id;
+                await TermService.DeleteAsync(deletedId);
+                showDeleteModal = false;
+                termToDelete = null;
+                successMessage = "تم حذف الترم بنجاح";
+
+                if (selectedTermId == deletedId)
+                {
+                    selectedTermId = null;
+                    selectedTerm = null;
+                    assignedStudentIds.Clear();
+                }
+                await LoadTerms();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error deleting term: {ex.Message}");
+            }
+        }
+    }
+
+    private async Task SelectTerm(int termId)
+    {
+        selectedTermId = termId;
+        activeTab = TermTab.Students;
+        await LoadSelectedTerm(termId);
+    }
+
+    private async Task LoadSelectedTerm(int termId)
+    {
+        selectedTerm = await TermService.GetByIdWithStudentsAsync(termId);
+        assignedStudentIds = selectedTerm?.Students?.Select(s => s.Id).ToHashSet() ?? new HashSet<int>();
+
+        await LoadStudentsForTerm();
+        await LoadSubjectTermsForSelectedTerm();
+    }
+
+    private async Task LoadSubjectTermsForSelectedTerm()
+    {
+        if (selectedTermId == null) return;
+
+        isSubjectTermsLoading = true;
+        subjectsErrorMessage = null;
+        try
+        {
+            subjectTerms = await SubjectTermService.GetByTermAsync(selectedTermId.Value);
+        }
+        catch (Exception ex)
+        {
+            subjectsErrorMessage = $"حدث خطأ أثناء تحميل المواد: {ex.Message}";
+            subjectTerms = new List<SubjectTerm>();
+        }
+        finally
+        {
+            isSubjectTermsLoading = false;
+        }
+    }
+
+    private static string GetGroupNameLabel(GroupName gn)
+    {
+        return gn switch
+        {
+            GroupName.المجموعة_أ => "المجموعة أ",
+            GroupName.المجموعة_ب => "المجموعة ب",
+            GroupName.المجموعة_ج => "المجموعة ج",
+            _ => gn.ToString()
+        };
+    }
+
+    private void AddGroupRow()
+    {
+        groupRows.Add(new GroupRow());
+    }
+
+    private void RemoveGroupRow(GroupRow row)
+    {
+        if (groupRows.Count <= 1) return;
+        groupRows.Remove(row);
+    }
+
+    private async Task EnsureSubjectsAndFacultyLoaded()
+    {
+        if (allSubjects.Count == 0)
+            allSubjects = (await SubjectService.GetAllAsync()).ToList();
+
+        if (allFacultyMembers.Count == 0)
+            allFacultyMembers = (await FacultyMemberService.GetAllAsync()).ToList();
+    }
+
+    private async Task OpenAddSubjectModal()
+    {
+        await EnsureSubjectsAndFacultyLoaded();
+
+        subjectModalTitle = "إضافة مادة";
+        subjectModalError = null;
+        isEditingSubjectTerm = false;
+        editingSubjectTermId = null;
+        selectedSubjectId = 0;
+        selectedSubject = null;
+        groupRows = new List<GroupRow> { new GroupRow() };
+
+        showSubjectModal = true;
+    }
+
+    private async Task OpenEditSubjectModal(int subjectTermId)
+    {
+        await EnsureSubjectsAndFacultyLoaded();
+
+        var st = await SubjectTermService.GetByIdAsync(subjectTermId);
+        if (st == null) return;
+
+        subjectModalTitle = "تعديل المادة";
+        subjectModalError = null;
+        isEditingSubjectTerm = true;
+        editingSubjectTermId = subjectTermId;
+        selectedSubject = st.Subject;
+        selectedSubjectId = st.SubjectId;
+        groupRows = st.Groups
+            .OrderBy(g => g.GroupName)
+            .Select(g => new GroupRow
+            {
+                Id = g.Id,
+                GroupName = g.GroupName,
+                FacultyMemberId = g.FacultyMemberId
+            })
+            .ToList();
+
+        if (groupRows.Count == 0)
+            groupRows.Add(new GroupRow());
+
+        showSubjectModal = true;
+    }
+
+    private void CloseSubjectModal()
+    {
+        showSubjectModal = false;
+        subjectModalError = null;
+        isSavingSubjectModal = false;
+    }
+
+    private async Task SaveSubjectModal()
+    {
+        if (selectedTermId == null) return;
+
+        isSavingSubjectModal = true;
+        subjectModalError = null;
+        try
+        {
+            if (!isEditingSubjectTerm)
+            {
+                if (selectedSubjectId <= 0)
+                    throw new InvalidOperationException("اختر مادة");
+
+                var groups = groupRows
+                    .Select(r => (r.GroupName, r.FacultyMemberId))
+                    .ToList();
+
+                if (groups.Any(g => g.FacultyMemberId <= 0))
+                    throw new InvalidOperationException("اختر عضو هيئة تدريس لكل مجموعة");
+
+                await SubjectTermService.CreateAsync(selectedTermId.Value, selectedSubjectId, groups);
+            }
+            else
+            {
+                if (editingSubjectTermId == null)
+                    throw new InvalidOperationException("لا يوجد مادة للتعديل");
+
+                var groups = groupRows
+                    .Select(r => (r.Id, r.GroupName, r.FacultyMemberId))
+                    .ToList();
+
+                if (groups.Any(g => g.FacultyMemberId <= 0))
+                    throw new InvalidOperationException("اختر عضو هيئة تدريس لكل مجموعة");
+
+                await SubjectTermService.UpdateGroupsAsync(editingSubjectTermId.Value, groups);
+            }
+
+            showSubjectModal = false;
+            await LoadSubjectTermsForSelectedTerm();
+        }
+        catch (Exception ex)
+        {
+            subjectModalError = ex.Message;
+        }
+        finally
+        {
+            isSavingSubjectModal = false;
+        }
+    }
+
+    private async Task LoadStudentsForTerm()
+    {
+        isStudentsLoading = true;
+        try
+        {
+            allStudents = (await StudentService.GetAllAsync()).ToList();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading students for term: {ex.Message}");
+            allStudents = new List<Student>();
+        }
+        finally
+        {
+            isStudentsLoading = false;
+        }
+    }
+
+    private async Task OnStudentToggle(int studentId, ChangeEventArgs e)
+    {
+        if (selectedTermId == null) return;
+
+        bool assigned;
+        if (e.Value is bool b) assigned = b;
+        else if (e.Value is string s) assigned = bool.TryParse(s, out var parsed) && parsed;
+        else assigned = false;
+
+        await TermService.SetStudentAssignmentAsync(selectedTermId.Value, studentId, assigned);
+
+        if (assigned) assignedStudentIds.Add(studentId);
+        else assignedStudentIds.Remove(studentId);
+    }
+
+    private void DismissSuccessMessage()
+    {
+        successMessage = null;
+        Navigation.NavigateTo("/terms", forceLoad: false);
+    }
+}
+

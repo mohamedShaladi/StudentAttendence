@@ -7,13 +7,9 @@ public class Student
 {
     public int Id { get; set; }
 
-    [Required(ErrorMessage = "الاسم الأول مطلوب")]
-    [StringLength(100, ErrorMessage = "الاسم الأول يجب ألا يتجاوز 100 حرف")]
-    public string FirstName { get; set; } = string.Empty;
-
-    [Required(ErrorMessage = "اسم العائلة مطلوب")]
-    [StringLength(100, ErrorMessage = "اسم العائلة يجب ألا يتجاوز 100 حرف")]
-    public string LastName { get; set; } = string.Empty;
+    [Required(ErrorMessage = "الاسم الكامل مطلوب")]
+    [StringLength(200, ErrorMessage = "الاسم الكامل يجب ألا يتجاوز 200 حرف")]
+    public string FullName { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "رقم الطالب مطلوب")]
     [StringLength(50, ErrorMessage = "رقم الطالب يجب ألا يتجاوز 50 حرف")]
@@ -38,6 +34,7 @@ public class Student
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAt { get; set; }
 
-    public string FullName => $"{FirstName} {LastName}";
+    // علاقات
+    public ICollection<Term> Terms { get; set; } = new List<Term>();
 }
 

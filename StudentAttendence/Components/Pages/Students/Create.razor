@@ -28,15 +28,9 @@
                         }
 
                         <div class="mb-3">
-                            <label class="form-label">الاسم الأول <span class="text-danger">*</span></label>
-                            <InputText @bind-Value="student.FirstName" class="form-control" />
-                            <ValidationMessage For="@(() => student.FirstName)" />
-                        </div>
-
-                        <div class="mb-3">
-                            <label class="form-label">اسم العائلة <span class="text-danger">*</span></label>
-                            <InputText @bind-Value="student.LastName" class="form-control" />
-                            <ValidationMessage For="@(() => student.LastName)" />
+                            <label class="form-label">الاسم الكامل <span class="text-danger">*</span></label>
+                            <InputText @bind-Value="student.FullName" class="form-control" />
+                            <ValidationMessage For="@(() => student.FullName)" />
                         </div>
 
                         <div class="mb-3">

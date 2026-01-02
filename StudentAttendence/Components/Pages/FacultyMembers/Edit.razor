@@ -37,15 +37,14 @@
                             <ValidationSummary class="text-danger" />
 
                             <div class="mb-3">
-                                <label class="form-label">الاسم الأول <span class="text-danger">*</span></label>
-                                <InputText @bind-Value="facultyMember.FirstName" class="form-control" />
-                                <ValidationMessage For="@(() => facultyMember.FirstName)" />
+                                <label class="form-label">الرقم الاكديمي</label>
+                                <InputNumber @bind-Value="facultyMember.Id" class="form-control" disabled />
                             </div>
 
                             <div class="mb-3">
-                                <label class="form-label">اسم العائلة <span class="text-danger">*</span></label>
-                                <InputText @bind-Value="facultyMember.LastName" class="form-control" />
-                                <ValidationMessage For="@(() => facultyMember.LastName)" />
+                                <label class="form-label">الاسم الكامل <span class="text-danger">*</span></label>
+                                <InputText @bind-Value="facultyMember.FullName" class="form-control" />
+                                <ValidationMessage For="@(() => facultyMember.FullName)" />
                             </div>
 
                             <div class="mb-3">

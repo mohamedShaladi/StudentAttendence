@@ -24,6 +24,9 @@ builder.Services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
 // Register Services
 builder.Services.AddScoped<IFacultyMemberService, FacultyMemberService>();
 builder.Services.AddScoped<IStudentService, StudentService>();
+builder.Services.AddScoped<ISubjectService, SubjectService>();
+builder.Services.AddScoped<ITermService, TermService>();
+builder.Services.AddScoped<ISubjectTermService, SubjectTermService>();
 
 var app = builder.Build();
 

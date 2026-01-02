@@ -1,0 +1,58 @@
+.terms-sidebar {
+    width: 200px;
+    max-width: 200px;
+    /* Stick to the right side next to the navbar (sidebar is 250px in MainLayout for desktop) */
+    position: fixed;
+    right: 250px;
+    top: 0;
+    height: 100vh;
+    z-index: 5;
+}
+
+.terms-sidebar .card {
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.terms-sidebar .card-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.terms-sidebar .card-body .list-group {
+    flex: 1;
+    overflow-y: auto;
+    max-height: none;
+}
+
+.terms-sidebar .list-group-item {
+    padding: 0.6rem 0.75rem;
+    font-size: 0.95rem;
+}
+
+@media (max-width: 991.98px) {
+    /* on small screens: fall back to full width, no sticky */
+    .terms-sidebar {
+        position: static;
+        right: auto;
+        top: auto;
+        height: auto;
+        width: 100%;
+        max-width: 100%;
+    }
+
+    .terms-sidebar .card {
+        height: auto;
+    }
+}
+
+/* Push main content left so it doesn't go under the fixed terms sidebar */
+@media (min-width: 992px) {
+    .terms-main {
+        margin-right: 220px; /* 200px sidebar + small gap */
+    }
+}
+

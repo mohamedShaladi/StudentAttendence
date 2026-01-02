@@ -4,15 +4,13 @@ namespace StudentAttendence.Domain.Entities;
 
 public class FacultyMember
 {
+    [Display(Name = "الرقم الاكديمي")]
+    [Range(1, int.MaxValue, ErrorMessage = "الرقم الاكديمي مطلوب")]
     public int Id { get; set; }
 
-    [Required(ErrorMessage = "الاسم الأول مطلوب")]
-    [StringLength(100, ErrorMessage = "الاسم الأول يجب ألا يتجاوز 100 حرف")]
-    public string FirstName { get; set; } = string.Empty;
-
-    [Required(ErrorMessage = "اسم العائلة مطلوب")]
-    [StringLength(100, ErrorMessage = "اسم العائلة يجب ألا يتجاوز 100 حرف")]
-    public string LastName { get; set; } = string.Empty;
+    [Required(ErrorMessage = "الاسم الكامل مطلوب")]
+    [StringLength(200, ErrorMessage = "الاسم الكامل يجب ألا يتجاوز 200 حرف")]
+    public string FullName { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "البريد الإلكتروني مطلوب")]
     [EmailAddress(ErrorMessage = "البريد الإلكتروني غير صحيح")]
@@ -31,7 +29,5 @@ public class FacultyMember
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAt { get; set; }
-
-    public string FullName => $"{FirstName} {LastName}";
 }
 
