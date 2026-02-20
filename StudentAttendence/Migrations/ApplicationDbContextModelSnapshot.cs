@@ -249,19 +249,52 @@ namespace StudentAttendence.Migrations
                     b.ToTable("TermGroups");
                 });
 
-            modelBuilder.Entity("StudentTerm", b =>
+            modelBuilder.Entity("StudentAttendence.Domain.Entities.TermStudent", b =>
                 {
-                    b.Property<int>("StudentsId")
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("integer");
 
-                    b.Property<int>("TermsId")
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("StudentId")
                         .HasColumnType("integer");
 
-                    b.HasKey("StudentsId", "TermsId");
+                    b.Property<int>("TermId")
+                        .HasColumnType("integer");
 
-                    b.HasIndex("TermsId");
+                    b.HasKey("Id");
 
-                    b.ToTable("TermStudents", (string)null);
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("TermId", "StudentId")
+                        .IsUnique();
+
+                    b.ToTable("TermStudents");
+                });
+
+            modelBuilder.Entity("StudentAttendence.Domain.Entities.TermStudentSubjectGroup", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("TermGroupId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TermStudentId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TermGroupId");
+
+                    b.HasIndex("TermStudentId", "TermGroupId")
+                        .IsUnique();
+
+                    b.ToTable("TermStudentSubjectGroups");
                 });
 
             modelBuilder.Entity("StudentAttendence.Domain.Entities.SubjectTerm", b =>
@@ -302,19 +335,47 @@ namespace StudentAttendence.Migrations
                     b.Navigation("SubjectTerm");
                 });
 
-            modelBuilder.Entity("StudentTerm", b =>
+            modelBuilder.Entity("StudentAttendence.Domain.Entities.TermStudent", b =>
                 {
-                    b.HasOne("StudentAttendence.Domain.Entities.Student", null)
-                        .WithMany()
-                        .HasForeignKey("StudentsId")
+                    b.HasOne("StudentAttendence.Domain.Entities.Student", "Student")
+                        .WithMany("TermStudents")
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("StudentAttendence.Domain.Entities.Term", "Term")
+                        .WithMany("TermStudents")
+                        .HasForeignKey("TermId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("StudentAttendence.Domain.Entities.Term", null)
-                        .WithMany()
-                        .HasForeignKey("TermsId")
+                    b.Navigation("Student");
+
+                    b.Navigation("Term");
+                });
+
+            modelBuilder.Entity("StudentAttendence.Domain.Entities.TermStudentSubjectGroup", b =>
+                {
+                    b.HasOne("StudentAttendence.Domain.Entities.TermGroup", "TermGroup")
+                        .WithMany("StudentAssignments")
+                        .HasForeignKey("TermGroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("StudentAttendence.Domain.Entities.TermStudent", "TermStudent")
+                        .WithMany("SubjectGroups")
+                        .HasForeignKey("TermStudentId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("TermGroup");
+
+                    b.Navigation("TermStudent");
+                });
+
+            modelBuilder.Entity("StudentAttendence.Domain.Entities.Student", b =>
+                {
+                    b.Navigation("TermStudents");
                 });
 
             modelBuilder.Entity("StudentAttendence.Domain.Entities.Subject", b =>
@@ -330,6 +391,18 @@ namespace StudentAttendence.Migrations
             modelBuilder.Entity("StudentAttendence.Domain.Entities.Term", b =>
                 {
                     b.Navigation("SubjectTerms");
+
+                    b.Navigation("TermStudents");
+                });
+
+            modelBuilder.Entity("StudentAttendence.Domain.Entities.TermGroup", b =>
+                {
+                    b.Navigation("StudentAssignments");
+                });
+
+            modelBuilder.Entity("StudentAttendence.Domain.Entities.TermStudent", b =>
+                {
+                    b.Navigation("SubjectGroups");
                 });
 #pragma warning restore 612, 618
         }

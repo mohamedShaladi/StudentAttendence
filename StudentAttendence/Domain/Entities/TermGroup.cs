@@ -15,5 +15,7 @@ public class TermGroup
 
     public int FacultyMemberId { get; set; }
     public FacultyMember FacultyMember { get; set; } = default!;
+
+    public ICollection<TermStudentSubjectGroup> StudentAssignments { get; set; } = new List<TermStudentSubjectGroup>();
 }
 

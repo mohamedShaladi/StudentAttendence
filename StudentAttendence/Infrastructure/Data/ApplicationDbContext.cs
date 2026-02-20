@@ -16,6 +16,8 @@ public class ApplicationDbContext : DbContext
     public DbSet<Term> Terms { get; set; }
     public DbSet<SubjectTerm> SubjectTerms { get; set; }
     public DbSet<TermGroup> TermGroups { get; set; }
+    public DbSet<TermStudent> TermStudents { get; set; }
+    public DbSet<TermStudentSubjectGroup> TermStudentSubjectGroups { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -201,11 +203,47 @@ public class ApplicationDbContext : DbContext
                     .IsUnique();
             });
 
-            // Term <-> Student (Many-to-Many)
-            modelBuilder.Entity<Term>()
-                .HasMany(t => t.Students)
-                .WithMany(s => s.Terms)
-                .UsingEntity(join => join.ToTable("TermStudents"));
+            // TermStudent — explicit join between Term and Student
+            modelBuilder.Entity<TermStudent>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+
+                entity.HasOne(e => e.Term)
+                    .WithMany(t => t.TermStudents)
+                    .HasForeignKey(e => e.TermId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(e => e.Student)
+                    .WithMany(s => s.TermStudents)
+                    .HasForeignKey(e => e.StudentId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasIndex(e => new { e.TermId, e.StudentId })
+                    .IsUnique();
+            });
+
+            // TermStudentSubjectGroup — assigns a TermStudent to a TermGroup for one subject
+            modelBuilder.Entity<TermStudentSubjectGroup>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+
+                entity.HasOne(e => e.TermStudent)
+                    .WithMany(ts => ts.SubjectGroups)
+                    .HasForeignKey(e => e.TermStudentId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(e => e.TermGroup)
+                    .WithMany(tg => tg.StudentAssignments)
+                    .HasForeignKey(e => e.TermGroupId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                // A student can only be in one group per subjectTerm:
+                // Enforced via unique (TermStudentId, TermGroupId) — combined with the
+                // TermGroup unique index on (SubjectTermId, GroupName) this prevents
+                // duplicate subject assignments.
+                entity.HasIndex(e => new { e.TermStudentId, e.TermGroupId })
+                    .IsUnique();
+            });
     }
 }
 

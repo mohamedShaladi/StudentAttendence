@@ -9,7 +9,12 @@ public interface ITermService
     Task<Term?> GetByIdWithStudentsAsync(int id);
     Task<Term> CreateAsync(Term term);
     Task DeleteAsync(int id);
-    Task SetStudentAssignmentAsync(int termId, int studentId, bool assigned);
     Task<bool> ExistsAsync(int id);
-}
 
+    // TermStudent management
+    Task<List<TermStudent>> GetTermStudentsAsync(int termId);
+    Task<TermStudent?> SetTermStudentAsync(int termId, int studentId, bool assigned);
+
+    // TermStudentSubjectGroup management
+    Task SetTermStudentSubjectGroupAsync(int termStudentId, int subjectTermId, int? termGroupId);
+}

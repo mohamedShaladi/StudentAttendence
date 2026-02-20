@@ -25,7 +25,7 @@ public class Term
     public DateTime? UpdatedAt { get; set; }
 
     // علاقات
-    public ICollection<Student> Students { get; set; } = new List<Student>();
+    public ICollection<TermStudent> TermStudents { get; set; } = new List<TermStudent>();
     public ICollection<SubjectTerm> SubjectTerms { get; set; } = new List<SubjectTerm>();
 }
 
