@@ -1,0 +1,289 @@
+@page "/rooms"
+@rendermode InteractiveServer
+@using StudentAttendence.Domain.Entities
+@using StudentAttendence.Application.Services
+@inject IRoomService RoomService
+
+<PageTitle>القاعات</PageTitle>
+
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>إدارة القاعات</h2>
+        <button class="btn btn-primary" @onclick="OpenAddModal">إضافة قاعة جديدة</button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger" role="alert">
+            @errorMessage
+        </div>
+    }
+
+    @if (isLoading)
+    {
+        <div class="text-center">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">جاري التحميل...</span>
+            </div>
+        </div>
+    }
+    else if (rooms == null || !rooms.Any())
+    {
+        <div class="alert alert-info">
+            لا توجد قاعات مضافة حتى الآن.
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-striped table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>رقم</th>
+                        <th>اسم القاعة</th>
+                        <th>السعة</th>
+                        <th>الوصف</th>
+                        <th style="width: 150px;">إجراءات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var room in rooms)
+                    {
+                        <tr>
+                            <td>@room.Id</td>
+                            <td>@room.Name</td>
+                            <td>@room.Capacity</td>
+                            <td>@room.Description</td>
+                            <td>
+                                <button class="btn btn-sm btn-outline-primary me-2" @onclick="() => OpenEditModal(room)">تعديل</button>
+                                <button class="btn btn-sm btn-outline-danger" @onclick="() => ConfirmDelete(room)">حذف</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@if (showModal)
+{
+    <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">@(isEditing ? "تعديل قاعة" : "إضافة قاعة")</h5>
+                    <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                </div>
+                <div class="modal-body">
+                    <EditForm Model="@editingRoom" OnValidSubmit="SaveRoom">
+                        <DataAnnotationsValidator />
+                        
+                        @if (!string.IsNullOrEmpty(modalError))
+                        {
+                            <div class="alert alert-danger">@modalError</div>
+                        }
+
+                        <div class="mb-3">
+                            <label class="form-label">اسم القاعة <span class="text-danger">*</span></label>
+                            <InputText class="form-control" @bind-Value="editingRoom.Name" />
+                            <ValidationMessage For="@(() => editingRoom.Name)" />
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label class="form-label">السعة</label>
+                            <InputNumber class="form-control" @bind-Value="editingRoom.Capacity" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">الوصف</label>
+                            <InputTextArea class="form-control" @bind-Value="editingRoom.Description" rows="3" />
+                        </div>
+
+                        <div class="modal-footer px-0 pb-0">
+                            <button type="button" class="btn btn-secondary" @onclick="CloseModal">إلغاء</button>
+                            <button type="submit" class="btn btn-primary" disabled="@isSaving">
+                                @if (isSaving)
+                                {
+                                    <span class="spinner-border spinner-border-sm me-2"></span>
+                                }
+                                حفظ
+                            </button>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (showDeleteModal && roomToDelete != null)
+{
+    <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">تأكيد الحذف</h5>
+                    <button type="button" class="btn-close" @onclick="CloseDeleteModal"></button>
+                </div>
+                <div class="modal-body">
+                    <p>هل أنت متأكد من حذف القاعة <strong>@roomToDelete.Name</strong>؟</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseDeleteModal">إلغاء</button>
+                    <button type="button" class="btn btn-danger" @onclick="DeleteRoom" disabled="@isDeleting">
+                        @if (isDeleting)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2"></span>
+                        }
+                        حذف
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<Room>? rooms;
+    private bool isLoading = true;
+    private string? errorMessage;
+
+    private bool showModal = false;
+    private bool isEditing = false;
+    private bool isSaving = false;
+    private Room editingRoom = new();
+    private string? modalError;
+
+    private bool showDeleteModal = false;
+    private bool isDeleting = false;
+    private Room? roomToDelete;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadRooms();
+    }
+
+    private async Task LoadRooms()
+    {
+        try
+        {
+            isLoading = true;
+            errorMessage = null;
+            rooms = await RoomService.GetAllAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"حدث خطأ أثناء تحميل القاعات: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void OpenAddModal()
+    {
+        editingRoom = new Room();
+        isEditing = false;
+        modalError = null;
+        showModal = true;
+    }
+
+    private void OpenEditModal(Room room)
+    {
+        editingRoom = new Room
+        {
+            Id = room.Id,
+            Name = room.Name,
+            Capacity = room.Capacity,
+            Description = room.Description
+        };
+        isEditing = true;
+        modalError = null;
+        showModal = true;
+    }
+
+    private void CloseModal()
+    {
+        showModal = false;
+        editingRoom = new Room();
+    }
+
+    private async Task SaveRoom()
+    {
+        try
+        {
+            isSaving = true;
+            modalError = null;
+
+            if (isEditing)
+            {
+                await RoomService.UpdateAsync(editingRoom);
+            }
+            else
+            {
+                await RoomService.CreateAsync(editingRoom);
+            }
+
+            await LoadRooms();
+            CloseModal();
+        }
+        catch (InvalidOperationException ex)
+        {
+            modalError = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            modalError = $"حدث خطأ غير متوقع: {ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private void ConfirmDelete(Room room)
+    {
+        roomToDelete = room;
+        showDeleteModal = true;
+    }
+
+    private void CloseDeleteModal()
+    {
+        showDeleteModal = false;
+        roomToDelete = null;
+    }
+
+    private async Task DeleteRoom()
+    {
+        if (roomToDelete == null) return;
+
+        try
+        {
+            isDeleting = true;
+            errorMessage = null;
+
+            await RoomService.DeleteAsync(roomToDelete.Id);
+            
+            await LoadRooms();
+            CloseDeleteModal();
+        }
+        catch (InvalidOperationException ex)
+        {
+            CloseDeleteModal();
+            errorMessage = ex.Message;
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            CloseDeleteModal();
+            errorMessage = $"حدث خطأ أثناء الحذف: {ex.Message}";
+            StateHasChanged();
+        }
+        finally
+        {
+            isDeleting = false;
+        }
+    }
+}

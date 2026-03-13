@@ -27,6 +27,8 @@ builder.Services.AddScoped<IStudentService, StudentService>();
 builder.Services.AddScoped<ISubjectService, SubjectService>();
 builder.Services.AddScoped<ITermService, TermService>();
 builder.Services.AddScoped<ISubjectTermService, SubjectTermService>();
+builder.Services.AddScoped<IRoomService, RoomService>();
+builder.Services.AddScoped<ITermScheduleService, TermScheduleService>();
 
 var app = builder.Build();
 

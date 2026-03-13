@@ -8,6 +8,8 @@
 @inject ISubjectService SubjectService
 @inject IFacultyMemberService FacultyMemberService
 @inject ISubjectTermService SubjectTermService
+@inject ITermScheduleService TermScheduleService
+@inject IRoomService RoomService
 @inject NavigationManager Navigation
 
 <PageTitle>الفصول الدراسية</PageTitle>
@@ -120,13 +122,13 @@
 
                         <ul class="nav nav-tabs mb-3">
                             <li class="nav-item">
-                                <button type="button" class="nav-link @(activeTab == TermTab.Students ? "active" : "")" @onclick="() => activeTab = TermTab.Students">الطلبة</button>
+                                <button type="button" class="nav-link @(activeTab == TermTab.Students ? "active" : "")" @onclick="() => SetActiveTab(TermTab.Students)">الطلبة</button>
                             </li>
                             <li class="nav-item">
-                                <button type="button" class="nav-link @(activeTab == TermTab.Subjects ? "active" : "")" @onclick="() => activeTab = TermTab.Subjects">المواد</button>
+                                <button type="button" class="nav-link @(activeTab == TermTab.Subjects ? "active" : "")" @onclick="() => SetActiveTab(TermTab.Subjects)">المواد</button>
                             </li>
                             <li class="nav-item">
-                                <button type="button" class="nav-link @(activeTab == TermTab.Schedule ? "active" : "")" @onclick="() => activeTab = TermTab.Schedule">الجدول الدراسي</button>
+                                <button type="button" class="nav-link @(activeTab == TermTab.Schedule ? "active" : "")" @onclick="() => SetActiveTab(TermTab.Schedule)">الجدول الدراسي</button>
                             </li>
                         </ul>
 
@@ -248,9 +250,89 @@
                             }
                             else
                             {
-                                <div class="alert alert-secondary">
-                                    <p class="mb-0">سيتم تنفيذ هذا التبويب لاحقاً.</p>
+                                <div class="d-flex justify-content-between align-items-center mb-3">
+                                    <h5 class="mb-0">الجدول الدراسي</h5>
+                                    <button class="btn btn-primary" @onclick="OpenAddScheduleModal">إضافة فترة</button>
                                 </div>
+
+                                @if (!string.IsNullOrEmpty(scheduleErrorMessage))
+                                {
+                                    <div class="alert alert-danger" role="alert">@scheduleErrorMessage</div>
+                                }
+
+                                @if (isScheduleLoading)
+                                {
+                                    <div class="text-center">
+                                        <div class="spinner-border" role="status">
+                                            <span class="visually-hidden">جاري التحميل...</span>
+                                        </div>
+                                    </div>
+                                }
+                                else
+                                {
+                                        <div style="max-width: 300px;">
+                                        <table class="table table-bordered table-sm text-center align-middle w-auto">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th style="width: 60px; position: sticky; right: 0; z-index: 1;" class="bg-light">اليوم</th>
+                                                    <th style="width: 80px;">8:30 <br><small class="text-muted">10:30</small></th>
+                                                    <th style="width: 80px;">10:30 <br><small class="text-muted">12:30</small></th>
+                                                    <th style="width: 80px;">12:30 <br><small class="text-muted">14:30</small></th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var day in new[] { DayOfWeek.Saturday, DayOfWeek.Sunday, DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday })
+                                                {
+                                                    <tr>
+                                                        <td class="fw-bold bg-light" style="position: sticky; right: 0; z-index: 1;">@GetDayName(day)</td>
+                                                        @{
+                                                            var periods = new[]
+                                                            {
+                                                                (Start: new TimeSpan(8, 30, 0), End: new TimeSpan(10, 30, 0)),
+                                                                (Start: new TimeSpan(10, 30, 0), End: new TimeSpan(12, 30, 0)),
+                                                                (Start: new TimeSpan(12, 30, 0), End: new TimeSpan(14, 30, 0))
+                                                            };
+                                                        }
+                                                        @foreach (var p in periods)
+                                                        {
+                                                            <td>
+                                                                @{
+                                                                    var slots = schedules?.Where(s => s.DayOfWeek == day && s.StartTime == p.Start && s.EndTime == p.End).ToList() ?? new();
+                                                                }
+                                                                @foreach (var slot in slots)
+                                                                {
+                                                                    var subjectTerm = slot.TermGroup.SubjectTerm;
+                                                                    <div class="card mb-1 border-primary shadow-sm">
+                                                                        <div class="card-body p-1" style="font-size: 0.75rem;">
+                                                                            <div class="d-flex align-items-start gap-1">
+                                                                                <button class="btn btn-link text-danger p-0 flex-shrink-0" style="font-size: 0.95rem; font-weight: 700; text-decoration: none; line-height:1.2;" @onclick="() => ConfirmDeleteSchedule(slot)" title="حذف">✕</button>
+                                                                                <div class="flex-grow-1" style="min-width:0;">
+                                                                                    <span class="fw-bold text-primary" style="word-break:break-word;">@subjectTerm.Subject.Name</span>
+                                                                                    <span class="text-muted"> - </span>
+                                                                                    <span class="text-success fw-semibold">@GetGroupNameLabel(slot.TermGroup.GroupName)</span>
+                                                                                    <span class="text-muted"> - </span>
+                                                                                    <span class="text-dark">@slot.TermGroup.FacultyMember?.FullName</span>
+                                                                                </div>
+                                                                            </div>
+                                                                            @if (slot.Room != null)
+                                                                            {
+                                                                                <div class="text-muted mt-1" style="padding-right: 1.2rem;"><i class="bi bi-geo-alt-fill text-secondary"></i> @slot.Room.Name</div>
+                                                                            }
+                                                                            else
+                                                                            {
+                                                                                <div class="text-muted fst-italic mt-1" style="padding-right: 1.2rem;">- بدون قاعة -</div>
+                                                                            }
+                                                                        </div>
+                                                                    </div>
+                                                                }
+                                                            </td>
+                                                        }
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                        </div>
+                                }
                             }
                         }
                     }
@@ -650,6 +732,119 @@
     </div>
 }
 
+@if (showAddScheduleModal)
+{
+    <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">إضافة فترة زمنية</h5>
+                    <button type="button" class="btn-close" @onclick="CloseAddScheduleModal"></button>
+                </div>
+                <div class="modal-body">
+                    <EditForm Model="@newSchedule" OnValidSubmit="SaveSchedule">
+                        <DataAnnotationsValidator />
+
+                        @if (!string.IsNullOrEmpty(scheduleModalError))
+                        {
+                            <div class="alert alert-danger">@scheduleModalError</div>
+                        }
+
+                        <div class="mb-3">
+                            <label class="form-label">المادة والمجموعة <span class="text-danger">*</span></label>
+                            <InputSelect class="form-select" @bind-Value="newSchedule.TermGroupId">
+                                <option value="0">اختر...</option>
+                                @if (subjectTerms != null)
+                                {
+                                    @foreach (var st in subjectTerms)
+                                    {
+                                        @foreach (var group in st.Groups)
+                                        {
+                                            <option value="@group.Id">@st.Subject.Symbol - @st.Subject.Name (@GetGroupNameLabel(group.GroupName))</option>
+                                        }
+                                    }
+                                }
+                            </InputSelect>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">القاعة (اختياري)</label>
+                            <select class="form-select" @onchange="OnRoomChanged">
+                                <option value="0" selected="@(newSchedule.RoomId == null)">بدون قاعة</option>
+                                @if (allRooms != null)
+                                {
+                                    @foreach (var r in allRooms)
+                                    {
+                                        <option value="@r.Id" selected="@(newSchedule.RoomId == r.Id)">@r.Name (سعة: @r.Capacity)</option>
+                                    }
+                                }
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">اليوم <span class="text-danger">*</span></label>
+                            <InputSelect class="form-select" @bind-Value="newSchedule.DayOfWeek">
+                                <option value="@DayOfWeek.Saturday">السبت</option>
+                                <option value="@DayOfWeek.Sunday">الأحد</option>
+                                <option value="@DayOfWeek.Monday">الإثنين</option>
+                                <option value="@DayOfWeek.Tuesday">الثلاثاء</option>
+                                <option value="@DayOfWeek.Wednesday">الأربعاء</option>
+                                <option value="@DayOfWeek.Thursday">الخميس</option>
+                            </InputSelect>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">الفترة الزمنية <span class="text-danger">*</span></label>
+                            <select class="form-select" @onchange="OnSchedulePeriodChanged">
+                                <option value="1" selected="@IsPeriodSelected(new TimeSpan(8, 30, 0))">8:30 - 10:30</option>
+                                <option value="2" selected="@IsPeriodSelected(new TimeSpan(10, 30, 0))">10:30 - 12:30</option>
+                                <option value="3" selected="@IsPeriodSelected(new TimeSpan(12, 30, 0))">12:30 - 14:30</option>
+                            </select>
+                        </div>
+
+                        <div class="modal-footer px-0 pb-0">
+                            <button type="button" class="btn btn-secondary" @onclick="CloseAddScheduleModal">إلغاء</button>
+                            <button type="submit" class="btn btn-primary" disabled="@isSavingSchedule">
+                                @if (isSavingSchedule)
+                                {
+                                    <span class="spinner-border spinner-border-sm me-2"></span>
+                                }
+                                إضافة
+                            </button>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (showDeleteScheduleModal && scheduleToDelete != null)
+{
+    <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">تأكيد الحذف</h5>
+                    <button type="button" class="btn-close" @onclick="CloseDeleteScheduleModal"></button>
+                </div>
+                <div class="modal-body">
+                    <p>هل أنت متأكد من حذف هذه الفترة؟</p>
+                    <ul>
+                        <li>المادة: <strong>@scheduleToDelete.TermGroup.SubjectTerm.Subject.Name</strong></li>
+                        <li>اليوم: <strong>@GetDayName(scheduleToDelete.DayOfWeek)</strong></li>
+                        <li>الفترة: <strong>@scheduleToDelete.StartTime.ToString(@"hh\:mm") - @scheduleToDelete.EndTime.ToString(@"hh\:mm")</strong></li>
+                    </ul>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseDeleteScheduleModal">إلغاء</button>
+                    <button type="button" class="btn btn-danger" @onclick="DeleteSchedule">حذف</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 @code {
     private IEnumerable<Term>? terms;
     private List<Term>? sortedTerms;
@@ -689,6 +884,46 @@
         Subjects,
         Schedule
     }
+
+    private bool isScheduleLoading = false;
+    private List<TermGroupSchedule>? schedules;
+    private string? scheduleErrorMessage;
+    private List<Room> allRooms = new();
+    
+    private bool showAddScheduleModal = false;
+    private bool isSavingSchedule = false;
+    private TermGroupSchedule newSchedule = new() { StartTime = new TimeSpan(8, 30, 0), EndTime = new TimeSpan(10, 30, 0) };
+    private string? scheduleModalError;
+
+    private void OnSchedulePeriodChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out int val))
+        {
+            if (val == 1) { newSchedule.StartTime = new TimeSpan(8, 30, 0); newSchedule.EndTime = new TimeSpan(10, 30, 0); }
+            else if (val == 2) { newSchedule.StartTime = new TimeSpan(10, 30, 0); newSchedule.EndTime = new TimeSpan(12, 30, 0); }
+            else if (val == 3) { newSchedule.StartTime = new TimeSpan(12, 30, 0); newSchedule.EndTime = new TimeSpan(14, 30, 0); }
+        }
+    }
+
+    private bool IsPeriodSelected(TimeSpan startTime)
+    {
+        return newSchedule.StartTime == startTime;
+    }
+
+    private void OnRoomChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out int roomId) && roomId > 0)
+        {
+            newSchedule.RoomId = roomId;
+        }
+        else
+        {
+            newSchedule.RoomId = null;
+        }
+    }
+
+    private bool showDeleteScheduleModal = false;
+    private TermGroupSchedule? scheduleToDelete;
 
     private bool isStudentsLoading = false;
     private List<Student> allStudents = new();
@@ -934,6 +1169,10 @@
 
             await LoadStudentsForTerm();
             await LoadSubjectTermsForSelectedTerm();
+            if (activeTab == TermTab.Schedule)
+            {
+                await LoadScheduleForSelectedTerm();
+            }
         }
         catch (Exception ex)
         {
@@ -1231,9 +1470,151 @@
             termStudents = await TermService.GetTermStudentsAsync(selectedTermId.Value);
         }
     }
-private void DismissSuccessMessage()
+    private void DismissSuccessMessage()
     {
         successMessage = null;
         Navigation.NavigateTo("/terms", forceLoad: false);
+    }
+
+    private static string GetDayName(DayOfWeek day)
+    {
+        return day switch
+        {
+            DayOfWeek.Saturday => "السبت",
+            DayOfWeek.Sunday => "الأحد",
+            DayOfWeek.Monday => "الإثنين",
+            DayOfWeek.Tuesday => "الثلاثاء",
+            DayOfWeek.Wednesday => "الأربعاء",
+            DayOfWeek.Thursday => "الخميس",
+            _ => day.ToString()
+        };
+    }
+
+    private async Task LoadScheduleForSelectedTerm()
+    {
+        if (selectedTermId == null) return;
+        isScheduleLoading = true;
+        scheduleErrorMessage = null;
+        try
+        {
+            schedules = await TermScheduleService.GetTermScheduleAsync(selectedTermId.Value);
+            
+            if (allRooms.Count == 0)
+                allRooms = await RoomService.GetAllAsync();
+        }
+        catch (Exception ex)
+        {
+            scheduleErrorMessage = $"حدث خطأ أثناء تحميل الجدول: {ex.Message}";
+        }
+        finally
+        {
+            isScheduleLoading = false;
+        }
+    }
+
+    private async Task OpenAddScheduleModal()
+    {
+        if (selectedTermId == null) return;
+        
+        await EnsureSubjectsAndFacultyLoaded();
+        if (allRooms.Count == 0)
+            allRooms = await RoomService.GetAllAsync();
+            
+        // ensure subject terms are loaded so we can pick groups
+        if (subjectTerms == null || !subjectTerms.Any())
+        {
+            await LoadSubjectTermsForSelectedTerm();
+        }
+
+        newSchedule = new TermGroupSchedule
+        {
+            DayOfWeek = DayOfWeek.Sunday,
+            StartTime = new TimeSpan(8, 30, 0),
+            EndTime = new TimeSpan(10, 30, 0)
+        };
+        scheduleModalError = null;
+        showAddScheduleModal = true;
+    }
+
+    private void CloseAddScheduleModal()
+    {
+        showAddScheduleModal = false;
+    }
+
+    private async Task SaveSchedule()
+    {
+        if (newSchedule.TermGroupId <= 0)
+        {
+            scheduleModalError = "الرجاء اختيار المادة والمجموعة";
+            return;
+        }
+        // Room is optional - no validation needed
+        if (newSchedule.StartTime >= newSchedule.EndTime)
+        {
+            scheduleModalError = "وقت البداية يجب أن يكون قبل وقت النهاية";
+            return;
+        }
+
+        isSavingSchedule = true;
+        scheduleModalError = null;
+        try
+        {
+            await TermScheduleService.AddScheduleSlotAsync(newSchedule);
+            showAddScheduleModal = false;
+            await LoadScheduleForSelectedTerm();
+        }
+        catch (InvalidOperationException ex)
+        {
+            scheduleModalError = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            scheduleModalError = $"حدث خطأ غير متوقع: {ex.Message}";
+        }
+        finally
+        {
+            isSavingSchedule = false;
+        }
+    }
+
+    private void ConfirmDeleteSchedule(TermGroupSchedule slot)
+    {
+        scheduleToDelete = slot;
+        showDeleteScheduleModal = true;
+    }
+
+    private void CloseDeleteScheduleModal()
+    {
+        showDeleteScheduleModal = false;
+        scheduleToDelete = null;
+    }
+
+    private async Task DeleteSchedule()
+    {
+        if (scheduleToDelete != null)
+        {
+            try
+            {
+                await TermScheduleService.RemoveScheduleSlotAsync(scheduleToDelete.Id);
+                showDeleteScheduleModal = false;
+                scheduleToDelete = null;
+                await LoadScheduleForSelectedTerm();
+            }
+            catch (Exception ex)
+            {
+                scheduleErrorMessage = $"حدث خطأ أثناء החذف: {ex.Message}";
+                showDeleteScheduleModal = false;
+            }
+        }
+    }
+
+    // Capture tab switching to load data lazily
+    private async Task SetActiveTab(TermTab tab)
+    {
+        activeTab = tab;
+        if (tab == TermTab.Schedule && schedules == null && selectedTermId != null)
+        {
+            await LoadScheduleForSelectedTerm();
+        }
     }
 }

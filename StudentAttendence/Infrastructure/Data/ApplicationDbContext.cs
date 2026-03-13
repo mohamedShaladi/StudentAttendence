@@ -18,6 +18,8 @@ public class ApplicationDbContext : DbContext
     public DbSet<TermGroup> TermGroups { get; set; }
     public DbSet<TermStudent> TermStudents { get; set; }
     public DbSet<TermStudentSubjectGroup> TermStudentSubjectGroups { get; set; }
+    public DbSet<Room> Rooms { get; set; }
+    public DbSet<TermGroupSchedule> TermGroupSchedules { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -243,6 +245,35 @@ public class ApplicationDbContext : DbContext
                 // duplicate subject assignments.
                 entity.HasIndex(e => new { e.TermStudentId, e.TermGroupId })
                     .IsUnique();
+            });
+
+            // Configure Room entity
+            modelBuilder.Entity<Room>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Name)
+                    .IsRequired()
+                    .HasMaxLength(100);
+                entity.Property(e => e.Description)
+                    .HasMaxLength(500);
+                entity.HasIndex(e => e.Name)
+                    .IsUnique();
+            });
+
+            // Configure TermGroupSchedule entity
+            modelBuilder.Entity<TermGroupSchedule>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+
+                entity.HasOne(e => e.TermGroup)
+                    .WithMany(tg => tg.Schedules)
+                    .HasForeignKey(e => e.TermGroupId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(e => e.Room)
+                    .WithMany()
+                    .HasForeignKey(e => e.RoomId)
+                    .OnDelete(DeleteBehavior.Restrict);
             });
     }
 }
