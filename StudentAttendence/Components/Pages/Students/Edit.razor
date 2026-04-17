@@ -5,10 +5,48 @@
 @using StudentAttendence.Application.Services
 @inject IStudentService StudentService
 @inject NavigationManager Navigation
+@inject IJSRuntime JS
 
 <PageTitle>تعديل طالب</PageTitle>
 
+@if (showPasswordModal)
+{
+    <!-- Backdrop -->
+    <div style="position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.55);z-index:1040;" @onclick="CloseModal"></div>
+
+    <!-- Modal -->
+    <div style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:1050;width:100%;max-width:420px;padding:0 16px;">
+        <div style="border-radius:16px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,0.35);">
+            <!-- Header -->
+            <div style="background:linear-gradient(135deg,#1e3a5f,#2d6a9f);padding:18px 24px;display:flex;align-items:center;justify-content:space-between;">
+                <span style="color:white;font-weight:700;font-size:1.1rem;">&#128274; كلمة المرور المؤقتة</span>
+                <button type="button" @onclick="CloseModal" style="background:none;border:none;color:white;font-size:1.4rem;cursor:pointer;line-height:1;">&times;</button>
+            </div>
+            <!-- Body -->
+            <div style="background:white;padding:28px 24px;text-align:center;">
+                <p style="color:#6c757d;margin-bottom:16px;">تم توليد كلمة مرور مؤقتة بنجاح. يُرجى مشاركتها مع الطالب.</p>
+                <div style="display:flex;align-items:center;justify-content:center;gap:12px;background:#f0f4fa;border:2px dashed #2d6a9f;border-radius:12px;padding:16px;">
+                    <span style="font-size:2rem;font-weight:700;color:#1e3a5f;letter-spacing:0.3rem;">@tempPasswordGenerated</span>
+                    <button type="button" @onclick="CopyPassword"
+                            style="background:#2d6a9f;color:white;border:none;border-radius:8px;padding:8px 12px;cursor:pointer;font-size:1rem;">
+                        @if (copied) { <span>&#10003;</span> } else { <span>&#128203;</span> }
+                    </button>
+                </div>
+                @if (copied)
+                {
+                    <p style="color:#198754;margin-top:10px;margin-bottom:0;">&#10003; تم النسخ!</p>
+                }
+            </div>
+            <!-- Footer -->
+            <div style="background:white;padding:0 24px 24px;text-align:center;">
+                <button type="button" @onclick="CloseModal" class="btn btn-secondary px-4">إغلاق</button>
+            </div>
+        </div>
+    </div>
+}
+
 <div class="container mt-4">
+
     @if (isLoading)
     {
         <div class="text-center">
@@ -50,7 +88,7 @@
                             </div>
 
                             <div class="mb-3">
-                                <label class="form-label">البريد الإلكتروني <span class="text-danger">*</span></label>
+                                <label class="form-label">البريد الإلكتروني</label>
                                 <InputText @bind-Value="student.Email" class="form-control" type="email" />
                                 <ValidationMessage For="@(() => student.Email)" />
                             </div>
@@ -84,6 +122,12 @@
                                 <ValidationMessage For="@(() => student.EnrollmentDate)" />
                             </div>
 
+                            <hr />
+                            <div class="mb-4">
+                                <h5>إدارة الأمان</h5>
+                                <button type="button" class="btn btn-warning" @onclick="GeneratePassword">توليد كلمة مرور مؤقتة (6 أرقام)</button>
+                            </div>
+
                             <div class="d-flex gap-2">
                                 <button type="submit" class="btn btn-primary" disabled="@isSubmitting">
                                     @if (isSubmitting)
@@ -110,6 +154,7 @@
     private bool isLoading = true;
     private bool isSubmitting = false;
     private DateOnly enrollmentDate;
+    private string tempPasswordGenerated = string.Empty;
 
     protected override async Task OnInitializedAsync()
     {
@@ -137,23 +182,23 @@
         }
     }
 
-        private async Task HandleValidSubmit()
-        {
-            if (student == null) return;
+    private async Task HandleValidSubmit()
+    {
+        if (student == null) return;
 
-            isSubmitting = true;
-            try
+        isSubmitting = true;
+        try
+        {
+            // Convert EnrollmentDate to UTC
+            var enrollmentDateTime = enrollmentDate.ToDateTime(TimeOnly.MinValue);
+            if (enrollmentDateTime.Kind == DateTimeKind.Unspecified)
             {
-                // Convert EnrollmentDate to UTC
-                var enrollmentDateTime = enrollmentDate.ToDateTime(TimeOnly.MinValue);
-                if (enrollmentDateTime.Kind == DateTimeKind.Unspecified)
-                {
-                    enrollmentDateTime = DateTime.SpecifyKind(enrollmentDateTime, DateTimeKind.Utc);
-                }
-                student.EnrollmentDate = enrollmentDateTime.ToUniversalTime();
-                await StudentService.UpdateAsync(student);
-                Navigation.NavigateTo("/students?success=تم تحديث بيانات الطالب بنجاح");
+                enrollmentDateTime = DateTime.SpecifyKind(enrollmentDateTime, DateTimeKind.Utc);
             }
+            student.EnrollmentDate = enrollmentDateTime.ToUniversalTime();
+            await StudentService.UpdateAsync(student);
+            Navigation.NavigateTo("/students?success=تم تحديث بيانات الطالب بنجاح");
+        }
         catch (Exception ex)
         {
             Console.WriteLine($"Error updating student: {ex.Message}");
@@ -162,6 +207,39 @@
         {
             isSubmitting = false;
         }
+    }
+
+    private bool copied = false;
+    private bool showPasswordModal = false;
+
+    private void CloseModal()
+    {
+        showPasswordModal = false;
+        copied = false;
+    }
+
+    private async Task GeneratePassword()
+    {
+        if (student != null)
+        {
+            var random = new Random();
+            tempPasswordGenerated = random.Next(100000, 999999).ToString();
+            student.PasswordHash = tempPasswordGenerated;
+            student.MustChangePassword = true;
+            await StudentService.UpdateAsync(student);
+            copied = false;
+            showPasswordModal = true;
+        }
+    }
+
+    private async Task CopyPassword()
+    {
+        await JS.InvokeVoidAsync("navigator.clipboard.writeText", tempPasswordGenerated);
+        copied = true;
+        StateHasChanged();
+        await Task.Delay(2000);
+        copied = false;
+        StateHasChanged();
     }
 }
 

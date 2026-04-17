@@ -4,8 +4,40 @@
 @using StudentAttendence.Application.Services
 @inject IFacultyMemberService FacultyMemberService
 @inject NavigationManager Navigation
+@inject IJSRuntime JS
 
 <PageTitle>تعديل عضو هيئة تدريس</PageTitle>
+
+@* Password Modal *@
+@if (showPasswordModal)
+{
+    <div style="position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.55);z-index:1040;" @onclick="CloseModal"></div>
+    <div style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:1050;width:100%;max-width:420px;padding:0 16px;">
+        <div style="border-radius:16px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,0.35);">
+            <div style="background:linear-gradient(135deg,#1e3a5f,#2d6a9f);padding:18px 24px;display:flex;align-items:center;justify-content:space-between;">
+                <span style="color:white;font-weight:700;font-size:1.1rem;">&#128274; كلمة المرور المؤقتة</span>
+                <button type="button" @onclick="CloseModal" style="background:none;border:none;color:white;font-size:1.4rem;cursor:pointer;line-height:1;">&times;</button>
+            </div>
+            <div style="background:white;padding:28px 24px;text-align:center;">
+                <p style="color:#6c757d;margin-bottom:16px;">تم توليد كلمة مرور مؤقتة بنجاح. يُرجى مشاركتها مع عضو هيئة التدريس.</p>
+                <div style="display:flex;align-items:center;justify-content:center;gap:12px;background:#f0f4fa;border:2px dashed #2d6a9f;border-radius:12px;padding:16px;">
+                    <span style="font-size:2rem;font-weight:700;color:#1e3a5f;letter-spacing:0.3rem;">@tempPasswordGenerated</span>
+                    <button type="button" @onclick="CopyPassword"
+                            style="background:#2d6a9f;color:white;border:none;border-radius:8px;padding:8px 12px;cursor:pointer;font-size:1rem;">
+                        @if (copied) { <span>&#10003;</span> } else { <span>&#128203;</span> }
+                    </button>
+                </div>
+                @if (copied)
+                {
+                    <p style="color:#198754;margin-top:10px;margin-bottom:0;">&#10003; تم النسخ!</p>
+                }
+            </div>
+            <div style="background:white;padding:0 24px 24px;text-align:center;">
+                <button type="button" @onclick="CloseModal" class="btn btn-secondary px-4">إغلاق</button>
+            </div>
+        </div>
+    </div>
+}
 
 <div class="container mt-4">
     @if (isLoading)
@@ -71,6 +103,14 @@
                                 <ValidationMessage For="@(() => facultyMember.Title)" />
                             </div>
 
+                            <hr />
+                            <div class="mb-4">
+                                <h5>إدارة الأمان</h5>
+                                <button type="button" class="btn btn-warning" @onclick="GeneratePassword">
+                                    توليد كلمة مرور مؤقتة (6 أرقام)
+                                </button>
+                            </div>
+
                             <div class="d-flex gap-2">
                                 <button type="submit" class="btn btn-primary" disabled="@isSubmitting">
                                     @if (isSubmitting)
@@ -96,6 +136,9 @@
     private FacultyMember? facultyMember;
     private bool isLoading = true;
     private bool isSubmitting = false;
+    private string tempPasswordGenerated = string.Empty;
+    private bool copied = false;
+    private bool showPasswordModal = false;
 
     protected override async Task OnInitializedAsync()
     {
@@ -108,14 +151,9 @@
         try
         {
             facultyMember = await FacultyMemberService.GetByIdAsync(Id);
-            if (facultyMember == null)
-            {
-                // Member not found
-            }
         }
         catch (Exception ex)
         {
-            // Handle error - in production, use proper logging
             Console.WriteLine($"Error loading faculty member: {ex.Message}");
         }
         finally
@@ -127,7 +165,6 @@
     private async Task HandleValidSubmit()
     {
         if (facultyMember == null) return;
-
         isSubmitting = true;
         try
         {
@@ -136,7 +173,6 @@
         }
         catch (Exception ex)
         {
-            // Handle error - in production, use proper logging and user feedback
             Console.WriteLine($"Error updating faculty member: {ex.Message}");
         }
         finally
@@ -144,5 +180,34 @@
             isSubmitting = false;
         }
     }
-}
 
+    private async Task GeneratePassword()
+    {
+        if (facultyMember != null)
+        {
+            var random = new Random();
+            tempPasswordGenerated = random.Next(100000, 999999).ToString();
+            facultyMember.PasswordHash = tempPasswordGenerated;
+            facultyMember.MustChangePassword = true;
+            await FacultyMemberService.UpdateAsync(facultyMember);
+            copied = false;
+            showPasswordModal = true;
+        }
+    }
+
+    private void CloseModal()
+    {
+        showPasswordModal = false;
+        copied = false;
+    }
+
+    private async Task CopyPassword()
+    {
+        await JS.InvokeVoidAsync("navigator.clipboard.writeText", tempPasswordGenerated);
+        copied = true;
+        StateHasChanged();
+        await Task.Delay(2000);
+        copied = false;
+        StateHasChanged();
+    }
+}

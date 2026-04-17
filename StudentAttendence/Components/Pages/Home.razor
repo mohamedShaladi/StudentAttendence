@@ -1,8 +1,63 @@
-﻿@page "/"
+@page "/"
+@layout LandingLayout
 
-<PageTitle>الصفحة الرئيسية</PageTitle>
+<PageTitle>نظام تسجيل حضور الطلاب - اختيار الدور</PageTitle>
 
-<div class="container mt-4">
-    <h1>نظام تسجيل حضور الطلاب</h1>
-    <p class="lead">مرحباً بك في نظام إدارة حضور الطلاب في المحاضرات</p>
+<div class="container mt-5">
+    <div class="text-center mb-5">
+        <h1 class="display-4 fw-bold text-primary mb-3">نظام تسجيل حضور الطلاب</h1>
+        <p class="lead text-muted">الرجاء اختيار نوع الحساب الخاص بك للدخول إلى النظام</p>
+    </div>
+
+    <div class="row g-4 justify-content-center">
+        <!-- Manager Card -->
+        <div class="col-md-4">
+            <a href="/login/manager" class="text-decoration-none">
+                <div class="card h-100 shadow-sm hover-card border-0 text-center py-5">
+                    <div class="card-body">
+                        <i class="bi bi-shield-lock text-primary" style="font-size: 4rem;"></i>
+                        <h2 class="card-title mt-4 text-dark">الإدارة</h2>
+                        <p class="card-text text-muted mt-2">إدارة النظام، الجداول، وأعضاء هيئة التدريس</p>
+                    </div>
+                </div>
+            </a>
+        </div>
+
+        <!-- Faculty Card -->
+        <div class="col-md-4">
+            <a href="/login/faculty" class="text-decoration-none">
+                <div class="card h-100 shadow-sm hover-card border-0 text-center py-5">
+                    <div class="card-body">
+                        <i class="bi bi-person-workspace text-info" style="font-size: 4rem;"></i>
+                        <h2 class="card-title mt-4 text-dark">عضو هيئة تدريس</h2>
+                        <p class="card-text text-muted mt-2">إدارة المحاضرات وتسجيل الحضور</p>
+                    </div>
+                </div>
+            </a>
+        </div>
+
+        <!-- Student Card -->
+        <div class="col-md-4">
+            <a href="/login/student" class="text-decoration-none">
+                <div class="card h-100 shadow-sm hover-card border-0 text-center py-5">
+                    <div class="card-body">
+                        <i class="bi bi-person-badge text-success" style="font-size: 4rem;"></i>
+                        <h2 class="card-title mt-4 text-dark">طالب</h2>
+                        <p class="card-text text-muted mt-2">استعراض الجدول الأكاديمي وسجل الحضور</p>
+                    </div>
+                </div>
+            </a>
+        </div>
+    </div>
 </div>
+
+<style>
+    .hover-card {
+        transition: transform 0.3s ease, box-shadow 0.3s ease;
+        cursor: pointer;
+    }
+    .hover-card:hover {
+        transform: translateY(-10px);
+        box-shadow: 0 1rem 3rem rgba(0,0,0,.175)!important;
+    }
+</style>

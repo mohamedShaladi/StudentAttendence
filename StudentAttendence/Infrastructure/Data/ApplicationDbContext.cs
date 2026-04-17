@@ -20,6 +20,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<TermStudentSubjectGroup> TermStudentSubjectGroups { get; set; }
     public DbSet<Room> Rooms { get; set; }
     public DbSet<TermGroupSchedule> TermGroupSchedules { get; set; }
+    public DbSet<Manager> Managers { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -55,6 +56,15 @@ public class ApplicationDbContext : DbContext
                         v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : null);
                 entity.HasIndex(e => e.Email)
                     .IsUnique();
+            });
+
+            // Configure Manager entity
+            modelBuilder.Entity<Manager>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Username).IsRequired().HasMaxLength(50);
+                entity.Property(e => e.PasswordHash).IsRequired();
+                entity.HasIndex(e => e.Username).IsUnique();
             });
 
             // Configure Student entity

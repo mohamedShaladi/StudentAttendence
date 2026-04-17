@@ -1,0 +1,254 @@
+@page "/faculty/schedule"
+@layout FacultyLayout
+@rendermode InteractiveServer
+@using StudentAttendence.Application.Services
+@using StudentAttendence.Domain.Entities
+@inject CurrentUserState UserState
+@inject ITermService TermService
+@inject ITermScheduleService TermScheduleService
+@inject NavigationManager NavManager
+
+<PageTitle>جدولي الدراسي</PageTitle>
+
+@if (isLoading)
+{
+    <div class="text-center my-5">
+        <div class="spinner-border text-info" role="status">
+            <span class="visually-hidden">جاري التحميل...</span>
+        </div>
+    </div>
+}
+else
+{
+    <!-- Page Header -->
+    <div class="mt-4 mb-4 p-4 rounded-4 d-flex align-items-center justify-content-between flex-wrap gap-3"
+         style="background:linear-gradient(135deg,#0f4c75 0%,#1b6ca8 100%);color:white;">
+        <div>
+            <h2 class="mb-1 fw-bold">🗓️ جدولي الدراسي</h2>
+            <p class="mb-0 opacity-75">اختر الفصل لعرض حصصك</p>
+        </div>
+
+        <!-- Term selector -->
+        <div style="min-width:220px;">
+            <select class="form-select fw-semibold" style="border-radius:10px;border:none;font-size:0.95rem;"
+                    @onchange="OnTermChanged">
+                @foreach (var t in allTerms)
+                {
+                    <option value="@t.Id" selected="@(t.Id == selectedTermId)">
+                        @t.TermType — @t.BeginYear / @t.EndYear  (@t.Code)
+                    </option>
+                }
+            </select>
+        </div>
+    </div>
+
+    <!-- Schedule -->
+    @if (isScheduleLoading)
+    {
+        <div class="text-center my-4">
+            <div class="spinner-border text-primary" role="status"></div>
+        </div>
+    }
+    else if (!ActiveDays.Any())
+    {
+        <div class="card border-0 shadow-sm p-5 text-center" style="border-radius:16px;">
+            <div style="font-size:3rem;">📭</div>
+            <h5 class="mt-3 text-muted">لا توجد حصص مسجلة لك في هذا الفصل بعد.</h5>
+        </div>
+    }
+    else
+    {
+        @foreach (var day in ActiveDays)
+        {
+            <div class="mb-3 shadow-sm" style="border-radius:14px;overflow:hidden;">
+                <!-- Day header -->
+                <div style="background:linear-gradient(90deg,#0f4c75,#1b6ca8);color:white;padding:8px 18px;font-weight:700;font-size:0.95rem;">
+                    @GetDayName(day)
+                </div>
+                <!-- Slots -->
+                <div style="background:white;padding:12px 14px;display:flex;flex-wrap:wrap;gap:10px;">
+                    @foreach (var slot in GetSlotsForDay(day))
+                    {
+                        var bg     = GetSubjectColor(slot.SubjectName);
+                        var border = GetSubjectBorder(slot.SubjectName);
+                        <div style="background:@bg;border-right:4px solid @border;border-radius:10px;padding:10px 14px;min-width:180px;flex:1 1 180px;max-width:240px;">
+                            <div style="font-size:0.72rem;color:#6b7280;font-weight:600;margin-bottom:4px;direction:ltr;text-align:left;">
+                                🕐 @slot.PeriodLabel
+                            </div>
+                            <div style="font-weight:700;color:#0f4c75;font-size:0.9rem;margin-bottom:2px;">@slot.SubjectName</div>
+                            <div style="font-size:0.78rem;color:#1b6ca8;">
+                                @slot.SubjectSymbol
+                                <span style="color:#94a3b8;"> | </span>
+                                @slot.GroupName
+                            </div>
+                            @if (!string.IsNullOrEmpty(slot.RoomName))
+                            {
+                                <div style="font-size:0.73rem;color:#6b7280;margin-top:4px;">📍 @slot.RoomName</div>
+                            }
+                            <div style="font-size:0.72rem;color:#9ca3af;margin-top:2px;">
+                                👥 @slot.StudentCount طالب
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    }
+}
+
+@code {
+    // ── Data record ─────────────────────────────────────
+    private record FacultySlot(
+        TermGroupSchedule Schedule,
+        string SubjectName,
+        string SubjectSymbol,
+        string GroupName,
+        string RoomName,
+        int StudentCount,
+        string PeriodLabel
+    );
+
+    // ── State ────────────────────────────────────────────
+    private List<Term> allTerms = new();
+    private int selectedTermId;
+    private bool isLoading = true;
+    private bool isScheduleLoading = false;
+    private int facultyId;
+
+    private List<FacultySlot> scheduleSlots = new();
+    private List<DayOfWeek> ActiveDays = new();
+
+    private static readonly (string Label, TimeSpan Start, TimeSpan End)[] Periods =
+    {
+        ("8:30–10:30",  new TimeSpan(8,30,0),  new TimeSpan(10,30,0)),
+        ("10:30–12:30", new TimeSpan(10,30,0), new TimeSpan(12,30,0)),
+        ("12:30–14:30", new TimeSpan(12,30,0), new TimeSpan(14,30,0)),
+    };
+
+    private static readonly DayOfWeek[] WeekDays =
+    {
+        DayOfWeek.Saturday, DayOfWeek.Sunday, DayOfWeek.Monday,
+        DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday
+    };
+
+    private static readonly string[] Palette =
+        { "#dbeafe","#dcfce7","#fef9c3","#fce7f3","#ede9fe","#ffedd5","#e0f2fe" };
+    private static readonly string[] BorderPalette =
+        { "#3b82f6","#22c55e","#eab308","#ec4899","#8b5cf6","#f97316","#06b6d4" };
+
+    private Dictionary<string, string> _colors  = new();
+    private Dictionary<string, string> _borders = new();
+
+    // ── Lifecycle ────────────────────────────────────────
+    protected override async Task OnInitializedAsync()
+    {
+        if (!UserState.IsLoggedIn || UserState.Role != "faculty" || !UserState.UserId.HasValue)
+        {
+            NavManager.NavigateTo("/login/faculty");
+            return;
+        }
+
+        facultyId = UserState.UserId.Value;
+
+        var terms = (await TermService.GetAllAsync())
+            .OrderByDescending(t => t.BeginYear)
+            .ThenByDescending(t => t.TermType)
+            .ToList();
+
+        allTerms = terms;
+
+        isLoading = false;
+
+        if (allTerms.Any())
+        {
+            selectedTermId = allTerms.First().Id;   // default = latest
+            await LoadSchedule();
+        }
+    }
+
+    private async Task OnTermChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var id))
+        {
+            selectedTermId = id;
+            await LoadSchedule();
+        }
+    }
+
+    private async Task LoadSchedule()
+    {
+        isScheduleLoading = true;
+        StateHasChanged();
+
+        try
+        {
+            var rawSlots = await TermScheduleService.GetTermScheduleAsync(selectedTermId);
+
+            // Filter to only this faculty member's groups
+            var mySlots = rawSlots
+                .Where(s => s.TermGroup?.FacultyMemberId == facultyId)
+                .ToList();
+
+            // Build flat list
+            var slots = new List<FacultySlot>();
+            foreach (var s in mySlots)
+            {
+                var period = Periods.FirstOrDefault(p => p.Start == s.StartTime && p.End == s.EndTime);
+                var label  = period.Label ?? $"{s.StartTime:hh\\:mm}–{s.EndTime:hh\\:mm}";
+                slots.Add(new FacultySlot(
+                    s,
+                    s.TermGroup?.SubjectTerm?.Subject?.Name     ?? "—",
+                    s.TermGroup?.SubjectTerm?.Subject?.Symbol   ?? "—",
+                    s.TermGroup?.GroupName.ToString()           ?? "—",
+                    s.Room?.Name                                ?? string.Empty,
+                    s.TermGroup?.StudentAssignments?.Count      ?? 0,
+                    label
+                ));
+            }
+
+            scheduleSlots = slots;
+
+            ActiveDays = WeekDays
+                .Where(d => slots.Any(s => s.Schedule.DayOfWeek == d))
+                .ToList();
+
+            // Colour maps per subject
+            var subjects = slots.Select(s => s.SubjectName).Distinct().ToList();
+            _colors  = subjects.Select((n, i) => (n, c: Palette[i % Palette.Length]))
+                               .ToDictionary(x => x.n, x => x.c);
+            _borders = subjects.Select((n, i) => (n, c: BorderPalette[i % BorderPalette.Length]))
+                               .ToDictionary(x => x.n, x => x.c);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading faculty schedule: {ex.Message}");
+        }
+        finally
+        {
+            isScheduleLoading = false;
+        }
+    }
+
+    // ── Helpers ──────────────────────────────────────────
+    private IEnumerable<FacultySlot> GetSlotsForDay(DayOfWeek day)
+        => scheduleSlots
+            .Where(s => s.Schedule.DayOfWeek == day)
+            .OrderBy(s => s.Schedule.StartTime);
+
+    private string GetSubjectColor(string name)
+        => _colors.GetValueOrDefault(name, "#f0f4fa");
+
+    private string GetSubjectBorder(string name)
+        => _borders.GetValueOrDefault(name, "#94a3b8");
+
+    private static string GetDayName(DayOfWeek day) => day switch
+    {
+        DayOfWeek.Saturday  => "السبت",
+        DayOfWeek.Sunday    => "الأحد",
+        DayOfWeek.Monday    => "الإثنين",
+        DayOfWeek.Tuesday   => "الثلاثاء",
+        DayOfWeek.Wednesday => "الأربعاء",
+        DayOfWeek.Thursday  => "الخميس",
+        _                   => day.ToString()
+    };
+}

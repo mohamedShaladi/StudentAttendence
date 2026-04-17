@@ -1,0 +1,234 @@
+@page "/login/{Role}"
+@layout LandingLayout
+@inject NavigationManager NavManager
+@inject StudentAttendence.Infrastructure.Data.ApplicationDbContext DbContext
+@inject StudentAttendence.Application.Services.CurrentUserState UserState
+
+<PageTitle>تسجيل الدخول - @RoleTitle</PageTitle>
+
+<div class="row justify-content-center align-items-center" style="min-height: 80vh;">
+    <div class="col-md-6 col-lg-4">
+        <div class="card shadow">
+            <div class="card-body p-4">
+                <div class="text-center mb-4">
+                    <span style="font-size:3rem;">@RoleIcon</span>
+                    <h3 class="mt-2">@RoleTitle</h3>
+                    <p class="text-muted small">@RoleHint</p>
+                </div>
+
+                @if (!string.IsNullOrEmpty(ErrorMessage))
+                {
+                    <div class="alert alert-danger">@ErrorMessage</div>
+                }
+
+                @if (IsChangingPassword)
+                {
+                    <div class="alert alert-warning">
+                        أول تسجيل دخول — يجب تغيير كلمة المرور
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">كلمة المرور الجديدة</label>
+                        <input type="password" class="form-control" @bind="NewPassword" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">تأكيد كلمة المرور</label>
+                        <input type="password" class="form-control" @bind="ConfirmNewPassword" />
+                    </div>
+                    <button class="btn btn-primary w-100" @onclick="ChangePassword">تحديث كلمة المرور والدخول</button>
+                }
+                else
+                {
+                    <div class="mb-3">
+                        <label class="form-label">@IdentifierLabel</label>
+                        <input type="text" class="form-control" @bind="Identifier" placeholder="@IdentifierPlaceholder" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">كلمة المرور</label>
+                        <input type="password" class="form-control" @bind="Password" />
+                    </div>
+                    <button class="btn btn-primary w-100" @onclick="Login">دخول</button>
+                }
+
+                <div class="mt-3 text-center">
+                    <a href="/">← العودة للصفحة الرئيسية</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public string Role { get; set; } = string.Empty;
+
+    private string RoleTitle => Role.ToLower() switch
+    {
+        "manager" => "الإدارة",
+        "student"  => "طالب",
+        "faculty"  => "عضو هيئة تدريس",
+        _          => "تسجيل الدخول"
+    };
+
+    private string RoleIcon => Role.ToLower() switch
+    {
+        "manager" => "🛡️",
+        "student"  => "🎓",
+        "faculty"  => "👨‍🏫",
+        _          => "🔑"
+    };
+
+    private string IdentifierLabel => Role.ToLower() switch
+    {
+        "manager" => "اسم المستخدم",
+        "student"  => "رقم الطالب",
+        "faculty"  => "الرقم الأكاديمي",
+        _          => "المعرّف"
+    };
+
+    private string IdentifierPlaceholder => Role.ToLower() switch
+    {
+        "manager" => "admin",
+        "student"  => "مثال: 2024001",
+        "faculty"  => "مثال: 1001",
+        _          => ""
+    };
+
+    private string RoleHint => Role.ToLower() switch
+    {
+        "manager" => "الدخول بحساب الإدارة",
+        "student"  => "ادخل رقم الطالب وكلمة المرور",
+        "faculty"  => "ادخل رقمك الأكاديمي وكلمة المرور",
+        _          => ""
+    };
+
+    private string Identifier  { get; set; } = string.Empty;
+    private string Password    { get; set; } = string.Empty;
+    private string ErrorMessage { get; set; } = string.Empty;
+
+    private bool   IsChangingPassword  = false;
+    private string NewPassword         { get; set; } = string.Empty;
+    private string ConfirmNewPassword  { get; set; } = string.Empty;
+    private int    LoggedInUserId;
+
+    private void Login()
+    {
+        ErrorMessage = string.Empty;
+
+        switch (Role.ToLower())
+        {
+            case "manager":
+            {
+                var mgr = DbContext.Managers
+                    .FirstOrDefault(m => m.Username == Identifier && m.PasswordHash == Password);
+                if (mgr != null)
+                {
+                    UserState.Login(mgr.Id, "manager");
+                    NavManager.NavigateTo("/manager");
+                }
+                else
+                    ErrorMessage = "اسم المستخدم أو كلمة المرور غير صحيحة";
+                break;
+            }
+
+            case "student":
+            {
+                var student = DbContext.Students
+                    .FirstOrDefault(s => s.StudentNumber == Identifier && s.PasswordHash == Password);
+                if (student != null)
+                {
+                    if (student.MustChangePassword)
+                    {
+                        IsChangingPassword = true;
+                        LoggedInUserId = student.Id;
+                    }
+                    else
+                    {
+                        UserState.Login(student.Id, "student");
+                        NavManager.NavigateTo("/student");
+                    }
+                }
+                else
+                    ErrorMessage = "رقم الطالب أو كلمة المرور غير صحيحة";
+                break;
+            }
+
+            case "faculty":
+            {
+                // Faculty identifier is the academic Id (integer)
+                if (!int.TryParse(Identifier, out var academicId))
+                {
+                    ErrorMessage = "الرقم الأكاديمي يجب أن يكون رقماً";
+                    break;
+                }
+                var faculty = DbContext.FacultyMembers
+                    .FirstOrDefault(f => f.Id == academicId && f.PasswordHash == Password);
+                if (faculty != null)
+                {
+                    if (faculty.MustChangePassword)
+                    {
+                        IsChangingPassword = true;
+                        LoggedInUserId = faculty.Id;
+                    }
+                    else
+                    {
+                        UserState.Login(faculty.Id, "faculty");
+                        NavManager.NavigateTo("/faculty");
+                    }
+                }
+                else
+                    ErrorMessage = "الرقم الأكاديمي أو كلمة المرور غير صحيحة";
+                break;
+            }
+        }
+    }
+
+    private void ChangePassword()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(NewPassword) || NewPassword != ConfirmNewPassword)
+            {
+                ErrorMessage = "كلمة المرور غير متطابقة";
+                return;
+            }
+
+            if (Role.ToLower() == "student")
+            {
+                var student = DbContext.Students.Find(LoggedInUserId);
+                if (student != null)
+                {
+                    student.PasswordHash = NewPassword;
+                    student.MustChangePassword = false;
+                    DbContext.SaveChanges();
+                    UserState.Login(student.Id, "student");
+                    NavManager.NavigateTo("/student");
+                }
+                else
+                {
+                    ErrorMessage = "لم يتم العثور على الطالب.";
+                }
+            }
+            else if (Role.ToLower() == "faculty")
+            {
+                var faculty = DbContext.FacultyMembers.Find(LoggedInUserId);
+                if (faculty != null)
+                {
+                    faculty.PasswordHash = NewPassword;
+                    faculty.MustChangePassword = false;
+                    DbContext.SaveChanges();
+                    UserState.Login(faculty.Id, "faculty");
+                    NavManager.NavigateTo("/faculty");
+                }
+                else
+                {
+                    ErrorMessage = "لم يتم العثور على عضو هيئة التدريس.";
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            // Capture nested inner exception for detailed EF error
+            ErrorMessage = "خطأ في قاعدة البيانات: " + (ex.InnerException?.Message ?? ex.Message);
+        }
+    }
+}

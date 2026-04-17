@@ -81,8 +81,12 @@
         isSubmitting = true;
         try
         {
+            var password = Guid.NewGuid().ToString("N").Substring(0, 8);
+            facultyMember.PasswordHash = password;
+            facultyMember.MustChangePassword = true;
+
             await FacultyMemberService.CreateAsync(facultyMember);
-            Navigation.NavigateTo("/faculty-members?success=تم إضافة عضو هيئة التدريس بنجاح");
+            Navigation.NavigateTo($"/faculty-members?success=تم إضافة عضو هيئة التدريس بنجاح. كلمة المرور: {password}");
         }
         catch (Exception ex)
         {

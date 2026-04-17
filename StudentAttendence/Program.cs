@@ -29,6 +29,7 @@ builder.Services.AddScoped<ITermService, TermService>();
 builder.Services.AddScoped<ISubjectTermService, SubjectTermService>();
 builder.Services.AddScoped<IRoomService, RoomService>();
 builder.Services.AddScoped<ITermScheduleService, TermScheduleService>();
+builder.Services.AddScoped<CurrentUserState>();
 
 var app = builder.Build();
 
@@ -63,6 +64,19 @@ using (var scope = app.Services.CreateScope())
             logger.LogInformation("Database does not exist. Creating database and applying migrations...");
             await context.Database.MigrateAsync();
             logger.LogInformation("Database created and migrations applied successfully.");
+        }
+
+        // Seed Admin User
+        if (!await context.Managers.AnyAsync())
+        {
+            context.Managers.Add(new Manager
+            {
+                Username = "admin",
+                PasswordHash = "123456",
+                CreatedAt = DateTime.UtcNow
+            });
+            await context.SaveChangesAsync();
+            logger.LogInformation("Default admin user seeded.");
         }
     }
     catch (Exception ex)

@@ -29,5 +29,8 @@ public class FacultyMember
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAt { get; set; }
+
+    public string PasswordHash { get; set; } = string.Empty;
+    public bool MustChangePassword { get; set; } = true;
 }
 

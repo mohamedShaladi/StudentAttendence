@@ -1,0 +1,375 @@
+@page "/student"
+@layout StudentLayout
+@using StudentAttendence.Application.Services
+@using StudentAttendence.Domain.Entities
+@inject CurrentUserState UserState
+@inject IStudentService StudentService
+@inject NavigationManager NavManager
+
+<PageTitle>بوابة الطالب</PageTitle>
+
+@* ───────── Schedule Modal ───────── *@
+@if (showSchedule)
+{
+    <!-- Backdrop -->
+    <div style="position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.55);z-index:1040;" @onclick="CloseSchedule"></div>
+
+    <!-- Modal panel -->
+    <div style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:1050;width:96%;max-width:700px;">
+        <div style="border-radius:18px;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,0.4);">
+
+            <!-- Header -->
+            <div style="background:linear-gradient(135deg,#0b3d91,#1a7f5a);padding:16px 22px;display:flex;justify-content:space-between;align-items:center;">
+                <div>
+                    <div style="color:white;font-weight:700;font-size:1.05rem;">🗓️ الجدول الدراسي</div>
+                    <div style="color:rgba(255,255,255,0.75);font-size:0.82rem;">
+                        @currentTermStudent?.Term?.TermType — @currentTermStudent?.Term?.BeginYear / @currentTermStudent?.Term?.EndYear
+                    </div>
+                </div>
+                <button type="button" @onclick="CloseSchedule"
+                        style="background:rgba(255,255,255,0.15);border:none;color:white;font-size:1.3rem;cursor:pointer;border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;">&times;</button>
+            </div>
+
+            <!-- Body -->
+            <div style="background:#f8fafc;padding:16px 18px;">
+                @if (!ScheduleSlots.Any())
+                {
+                    <div style="text-align:center;color:#6b7280;padding:24px 0;">
+                        <div style="font-size:2rem;margin-bottom:8px;">📭</div>
+                        <div>لا يوجد جدول مسجل لهذا الفصل بعد.</div>
+                    </div>
+                }
+                else
+                {
+                    @foreach (var day in ActiveDays)
+                    {
+                        <!-- Day strip -->
+                        <div style="margin-bottom:10px;background:white;border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,0.07);">
+                            <div style="background:linear-gradient(90deg,#0b3d91,#1a5fb4);color:white;padding:6px 14px;font-weight:700;font-size:0.88rem;">
+                                @GetDayName(day)
+                            </div>
+                            <div style="padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px;">
+                                @foreach (var slot in GetSlotsForDay(day))
+                                {
+                                    var subName = slot.Group.SubjectTerm?.Subject?.Name ?? "—";
+                                    var bg     = GetSubjectColor(subName);
+                                    var border = GetSubjectBorder(subName);
+                                    <div style="background:@bg;border-right:4px solid @border;border-radius:8px;padding:8px 12px;min-width:160px;flex:1 1 160px;max-width:220px;">
+                                        <div style="font-size:0.7rem;color:#6b7280;font-weight:600;margin-bottom:3px;direction:ltr;text-align:left;">
+                                            🕐 @slot.PeriodLabel
+                                        </div>
+                                        <div style="font-weight:700;color:#1e3a5f;font-size:0.85rem;margin-bottom:2px;">@subName</div>
+                                        <div style="font-size:0.75rem;color:#1a7f5a;">
+                                            @slot.Group.SubjectTerm?.Subject?.Symbol
+                                            <span style="color:#94a3b8;"> | </span>
+                                            @slot.Group.GroupName
+                                        </div>
+                                        @if (slot.Schedule.Room != null)
+                                        {
+                                            <div style="font-size:0.72rem;color:#6b7280;margin-top:3px;">📍 @slot.Schedule.Room.Name</div>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+
+            <!-- Footer -->
+            <div style="background:#f8fafc;padding:0 18px 16px;text-align:center;border-top:1px solid #e5e7eb;">
+                <button type="button" class="btn btn-secondary px-4" @onclick="CloseSchedule">إغلاق</button>
+            </div>
+
+        </div>
+    </div>
+}
+
+@* ───────── Main Content ───────── *@
+@if (isLoading)
+{
+    <div class="text-center my-5">
+        <div class="spinner-border text-success" role="status">
+            <span class="visually-hidden">جاري التحميل...</span>
+        </div>
+    </div>
+}
+else if (student == null)
+{
+    <div class="alert alert-danger mt-4">تعذر تحميل بيانات الطالب. المرجو تسجيل الدخول مرة أخرى.</div>
+}
+else
+{
+    <!-- Welcome Header -->
+    <div class="mt-4 mb-4 p-4 rounded-4"
+         style="background:linear-gradient(135deg,#0b3d91 0%,#1a7f5a 100%);color:white;">
+        <h2 class="mb-1 fw-bold">🎓 أهلاً بك، @student.FullName</h2>
+        <p class="mb-0 opacity-75">@student.Department — @student.StudentNumber</p>
+    </div>
+
+    <!-- Summary Cards -->
+    <div class="row g-3 mb-4">
+
+        <div class="col-12 col-md-6">
+            <div class="card border-0 shadow-sm h-100" style="border-left:5px solid #198754 !important;border-radius:12px;">
+                <div class="card-body">
+                    <div class="d-flex align-items-center gap-3">
+                        <div style="font-size:2.5rem;">📅</div>
+                        <div class="flex-grow-1">
+                            <p class="text-muted mb-1 small fw-semibold">الفصل الدراسي الحالي</p>
+                            @if (currentTermStudent != null)
+                            {
+                                <h4 class="fw-bold mb-1" style="color:#0b3d91;">
+                                    @currentTermStudent.Term?.TermType — @currentTermStudent.Term?.BeginYear / @currentTermStudent.Term?.EndYear
+                                </h4>
+                                <div class="d-flex gap-2 align-items-center flex-wrap">
+                                    <span class="badge bg-success">@currentTermStudent.Term?.Code</span>
+                                    <button class="btn btn-sm btn-outline-primary" style="border-radius:20px;font-size:0.8rem;"
+                                            @onclick="OpenSchedule">
+                                        🗓️ عرض الجدول
+                                    </button>
+                                </div>
+                            }
+                            else
+                            {
+                                <h5 class="fw-bold mb-0 text-muted">غير مسجل في أي فصل</h5>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-md-6">
+            <div class="card border-0 shadow-sm h-100" style="border-left:5px solid #0b3d91 !important;border-radius:12px;">
+                <div class="card-body">
+                    <div class="d-flex align-items-center gap-3">
+                        <div style="font-size:2.5rem;">📚</div>
+                        <div>
+                            <p class="text-muted mb-1 small fw-semibold">عدد المواد في الفصل الحالي</p>
+                            @if (currentTermStudent != null)
+                            {
+                                <h2 class="fw-bold mb-0" style="color:#198754;">
+                                    @currentTermStudent.SubjectGroups.Count
+                                    <span class="fs-5 text-muted fw-normal"> مادة</span>
+                                </h2>
+                            }
+                            else
+                            {
+                                <h2 class="fw-bold mb-0 text-muted">0 <span class="fs-5 fw-normal"> مادة</span></h2>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Personal Info -->
+    <div class="card border-0 shadow-sm mb-4" style="border-radius:12px;">
+        <div class="card-header fw-bold" style="background:#f0f4fa;border-radius:12px 12px 0 0;">
+            👤 البيانات الشخصية
+        </div>
+        <div class="card-body">
+            <div class="row">
+                <div class="col-6 col-md-3 mb-2"><span class="text-muted small">رقم الطالب</span><br /><strong>@student.StudentNumber</strong></div>
+                <div class="col-6 col-md-3 mb-2"><span class="text-muted small">القسم</span><br /><strong>@student.Department</strong></div>
+                <div class="col-6 col-md-3 mb-2"><span class="text-muted small">حالة الدراسة</span><br /><strong>@student.StudyStatus</strong></div>
+                <div class="col-6 col-md-3 mb-2"><span class="text-muted small">البريد الإلكتروني</span><br /><strong>@(string.IsNullOrEmpty(student.Email) ? "غير متوفر" : student.Email)</strong></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- All Terms & Subjects -->
+    @if (!student.TermStudents.Any())
+    {
+        <div class="alert alert-info">لست مسجلاً في أي فصل دراسي حالياً.</div>
+    }
+    else
+    {
+        <h5 class="fw-bold mb-3" style="color:#0b3d91;">📋 الفصول والمواد المسجلة</h5>
+
+        @foreach (var ts in student.TermStudents.OrderByDescending(t => t.Term?.BeginYear))
+        {
+            bool isCurrent = currentTermStudent?.Id == ts.Id;
+            <div class="card mb-3 border-0 shadow-sm" style="border-radius:12px;overflow:hidden;">
+                <div class="card-header d-flex justify-content-between align-items-center"
+                     style="background:@(isCurrent ? "linear-gradient(90deg,#198754,#0b6e40)" : "linear-gradient(90deg,#0b3d91,#1a5fb4)");color:white;">
+                    <span class="fw-bold">
+                        @ts.Term?.TermType — @ts.Term?.BeginYear / @ts.Term?.EndYear
+                        @if (!string.IsNullOrEmpty(ts.Term?.Code))
+                        {
+                            <span class="badge bg-light text-dark ms-2">@ts.Term.Code</span>
+                        }
+                    </span>
+                    @if (isCurrent)
+                    {
+                        <span class="badge bg-warning text-dark">الفصل الحالي</span>
+                    }
+                </div>
+                <div class="card-body p-0">
+                    @if (!ts.SubjectGroups.Any())
+                    {
+                        <p class="text-muted p-3 mb-0">لا توجد مواد مسجلة في هذا الفصل.</p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-hover mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>رمز المادة</th>
+                                        <th>اسم المادة</th>
+                                        <th>الوحدات / الساعات</th>
+                                        <th>المجموعة</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var sg in ts.SubjectGroups)
+                                    {
+                                        <tr>
+                                            <td><span class="badge bg-secondary">@sg.TermGroup?.SubjectTerm?.Subject?.Symbol</span></td>
+                                            <td>@sg.TermGroup?.SubjectTerm?.Subject?.Name</td>
+                                            <td>@sg.TermGroup?.SubjectTerm?.Subject?.Units / @sg.TermGroup?.SubjectTerm?.Subject?.WeeklyHours</td>
+                                            <td><span class="badge bg-primary">@sg.TermGroup?.GroupName</span></td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    }
+}
+
+@code {
+    // ── Records ──────────────────────────────────────────
+    private record ScheduleSlot(TermGroupSchedule Schedule, TermGroup Group, string PeriodLabel);
+
+    // ── Page state ───────────────────────────────────────
+    private Student? student;
+    private TermStudent? currentTermStudent;
+    private bool isLoading = true;
+    private bool showSchedule = false;
+
+    // ── Schedule data (computed once after load) ─────────
+    private List<ScheduleSlot> ScheduleSlots { get; set; } = new();
+    private List<DayOfWeek> ActiveDays { get; set; } = new();
+
+    private static readonly string[] Palette =
+        { "#dbeafe","#dcfce7","#fef9c3","#fce7f3","#ede9fe","#ffedd5","#e0f2fe" };
+    private static readonly string[] BorderPalette =
+        { "#3b82f6","#22c55e","#eab308","#ec4899","#8b5cf6","#f97316","#06b6d4" };
+
+    private Dictionary<string, string> _subjectColors  = new();
+    private Dictionary<string, string> _subjectBorders = new();
+
+    private static readonly (string Label, TimeSpan Start, TimeSpan End)[] Periods =
+    {
+        ("8:30–10:30",  new TimeSpan(8,30,0),  new TimeSpan(10,30,0)),
+        ("10:30–12:30", new TimeSpan(10,30,0), new TimeSpan(12,30,0)),
+        ("12:30–14:30", new TimeSpan(12,30,0), new TimeSpan(14,30,0)),
+    };
+
+    private static readonly DayOfWeek[] WeekDays =
+    {
+        DayOfWeek.Saturday, DayOfWeek.Sunday, DayOfWeek.Monday,
+        DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday
+    };
+
+    // ── Lifecycle ────────────────────────────────────────
+    protected override async Task OnInitializedAsync()
+    {
+        if (!UserState.IsLoggedIn || UserState.Role != "student" || !UserState.UserId.HasValue)
+        {
+            NavManager.NavigateTo("/login/student");
+            return;
+        }
+
+        try
+        {
+            student = await StudentService.GetStudentWithDetailsAsync(UserState.UserId.Value);
+
+            currentTermStudent = student?.TermStudents
+                .OrderByDescending(ts => ts.Term?.BeginYear)
+                .ThenByDescending(ts => ts.Term?.TermType)
+                .FirstOrDefault();
+
+            BuildScheduleData();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading student dashboard: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void BuildScheduleData()
+    {
+        if (currentTermStudent == null) return;
+
+        var groups = currentTermStudent.SubjectGroups
+            .Select(sg => sg.TermGroup)
+            .Where(g => g != null)
+            .ToList();
+
+        // Build flat list of slots
+        var slots = new List<ScheduleSlot>();
+        foreach (var group in groups)
+        {
+            foreach (var sch in group.Schedules)
+            {
+                var period = Periods.FirstOrDefault(p => p.Start == sch.StartTime && p.End == sch.EndTime);
+                var label = period.Label ?? $"{sch.StartTime:hh\\:mm}–{sch.EndTime:hh\\:mm}";
+                slots.Add(new ScheduleSlot(sch, group, label));
+            }
+        }
+        ScheduleSlots = slots;
+
+        ActiveDays = WeekDays
+            .Where(d => slots.Any(s => s.Schedule.DayOfWeek == d))
+            .ToList();
+
+        // Colour maps
+        var subjectNames = groups
+            .Select(g => g.SubjectTerm?.Subject?.Name ?? "")
+            .Distinct()
+            .ToList();
+
+        _subjectColors  = subjectNames.Select((n, i) => (n, c: Palette[i % Palette.Length]))
+                                      .ToDictionary(x => x.n, x => x.c);
+        _subjectBorders = subjectNames.Select((n, i) => (n, c: BorderPalette[i % BorderPalette.Length]))
+                                      .ToDictionary(x => x.n, x => x.c);
+    }
+
+    // ── Helpers ──────────────────────────────────────────
+    private IEnumerable<ScheduleSlot> GetSlotsForDay(DayOfWeek day)
+        => ScheduleSlots.Where(s => s.Schedule.DayOfWeek == day)
+                        .OrderBy(s => s.Schedule.StartTime);
+
+    private string GetSubjectColor(string name)
+        => _subjectColors.GetValueOrDefault(name, "#f0f4fa");
+
+    private string GetSubjectBorder(string name)
+        => _subjectBorders.GetValueOrDefault(name, "#94a3b8");
+
+    private void OpenSchedule()  => showSchedule = true;
+    private void CloseSchedule() => showSchedule = false;
+
+    private static string GetDayName(DayOfWeek day) => day switch
+    {
+        DayOfWeek.Saturday  => "السبت",
+        DayOfWeek.Sunday    => "الأحد",
+        DayOfWeek.Monday    => "الإثنين",
+        DayOfWeek.Tuesday   => "الثلاثاء",
+        DayOfWeek.Wednesday => "الأربعاء",
+        DayOfWeek.Thursday  => "الخميس",
+        _                   => day.ToString()
+    };
+}

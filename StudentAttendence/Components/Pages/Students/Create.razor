@@ -122,8 +122,12 @@
                 student.StudyStatus = StudyStatus.مستمر;
             }
             
+            var password = Guid.NewGuid().ToString("N").Substring(0, 8);
+            student.PasswordHash = password;
+            student.MustChangePassword = true;
+            
             var createdStudent = await StudentService.CreateAsync(student);
-            Navigation.NavigateTo("/students?success=تم إضافة الطالب بنجاح!");
+            Navigation.NavigateTo($"/students?success=تم إضافة الطالب بنجاح! كلمة المرور: {password}");
         }
         catch (Exception ex)
         {

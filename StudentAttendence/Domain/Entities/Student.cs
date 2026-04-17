@@ -15,10 +15,9 @@ public class Student
     [StringLength(50, ErrorMessage = "رقم الطالب يجب ألا يتجاوز 50 حرف")]
     public string StudentNumber { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "البريد الإلكتروني مطلوب")]
     [EmailAddress(ErrorMessage = "البريد الإلكتروني غير صحيح")]
     [StringLength(200, ErrorMessage = "البريد الإلكتروني يجب ألا يتجاوز 200 حرف")]
-    public string Email { get; set; } = string.Empty;
+    public string? Email { get; set; }
 
     [StringLength(20, ErrorMessage = "رقم الهاتف يجب ألا يتجاوز 20 رقم")]
     public string? PhoneNumber { get; set; }
@@ -33,6 +32,9 @@ public class Student
     public DateTime EnrollmentDate { get; set; } = DateTime.UtcNow;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAt { get; set; }
+
+    public string PasswordHash { get; set; } = string.Empty;
+    public bool MustChangePassword { get; set; } = true;
 
     // علاقات
     public ICollection<TermStudent> TermStudents { get; set; } = new List<TermStudent>();

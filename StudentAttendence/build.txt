@@ -1,0 +1,13 @@
+﻿  Determining projects to restore...
+  All projects are up-to-date for restore.
+C:\Users\mohsh\source\repos\StudentAttendence\StudentAttendence\Components\Pages\Students\Dashboard.razor(84,111): error CS1061: 'Subject' does not contain a definition for 'Code' and no accessible extension method 'Code' accepting a first argument of type 'Subject' could be found (are you missing a using directive or an assembly reference?) [C:\Users\mohsh\source\repos\StudentAttendence\StudentAttendence\StudentAttendence.csproj]
+C:\Users\mohsh\source\repos\StudentAttendence\StudentAttendence\Components\Pages\Students\Dashboard.razor(86,166): error CS1061: 'Subject' does not contain a definition for 'Hours' and no accessible extension method 'Hours' accepting a first argument of type 'Subject' could be found (are you missing a using directive or an assembly reference?) [C:\Users\mohsh\source\repos\StudentAttendence\StudentAttendence\StudentAttendence.csproj]
+
+Build FAILED.
+
+C:\Users\mohsh\source\repos\StudentAttendence\StudentAttendence\Components\Pages\Students\Dashboard.razor(84,111): error CS1061: 'Subject' does not contain a definition for 'Code' and no accessible extension method 'Code' accepting a first argument of type 'Subject' could be found (are you missing a using directive or an assembly reference?) [C:\Users\mohsh\source\repos\StudentAttendence\StudentAttendence\StudentAttendence.csproj]
+C:\Users\mohsh\source\repos\StudentAttendence\StudentAttendence\Components\Pages\Students\Dashboard.razor(86,166): error CS1061: 'Subject' does not contain a definition for 'Hours' and no accessible extension method 'Hours' accepting a first argument of type 'Subject' could be found (are you missing a using directive or an assembly reference?) [C:\Users\mohsh\source\repos\StudentAttendence\StudentAttendence\StudentAttendence.csproj]
+    0 Warning(s)
+    2 Error(s)
+
+Time Elapsed 00:00:02.90
