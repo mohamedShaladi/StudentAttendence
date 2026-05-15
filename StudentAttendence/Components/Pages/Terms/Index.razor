@@ -1,4 +1,4 @@
-@page "/terms"
+﻿@page "/terms"
 @rendermode InteractiveServer
 @using StudentAttendence.Domain.Entities
 @using StudentAttendence.Domain.Enums
@@ -64,6 +64,23 @@
                                     <div class="d-flex flex-column gap-1">
                                         <span dir="ltr">@($"{t.EndYear}-{t.BeginYear}")</span>
                                         <small>@t.TermType</small>
+                                        @if (t.StartAt.HasValue || t.EndAt.HasValue)
+                                        {
+                                            <small class="text-muted" dir="ltr">
+                                                @if (t.StartAt.HasValue && t.EndAt.HasValue)
+                                                {
+                                                    @($"{FormatTermDate(t.StartAt)} – {FormatTermDate(t.EndAt)}")
+                                                }
+                                                else if (t.StartAt.HasValue)
+                                                {
+                                                    @($"من {FormatTermDate(t.StartAt)}")
+                                                }
+                                                else
+                                                {
+                                                    @($"إلى {FormatTermDate(t.EndAt)}")
+                                                }
+                                            </small>
+                                        }
                                     </div>
                                     <button class="btn btn-sm @(isActive ? "btn-light" : "btn-outline-primary")" @onclick="() => SelectTerm(t.Id)">عرض</button>
                                 </div>
@@ -93,10 +110,34 @@
                     {
                         <div class="card mb-3">
                             <div class="card-header d-flex justify-content-between align-items-center">
-                                <h5 class="mb-0">الفصل الدراسي</h5>
-                                <button class="btn btn-sm btn-outline-danger" @onclick="() => ShowDeleteConfirmation(selectedTerm)">
-                                    حذف
-                                </button>
+                                <div>
+                                    <h5 class="mb-0">الفصل الدراسي</h5>
+                                    @if (selectedTerm.StartAt.HasValue || selectedTerm.EndAt.HasValue)
+                                    {
+                                        <small class="text-muted d-block mt-1">
+                                            @if (selectedTerm.StartAt.HasValue && selectedTerm.EndAt.HasValue)
+                                            {
+                                                <span>من @FormatTermDate(selectedTerm.StartAt) إلى @FormatTermDate(selectedTerm.EndAt)</span>
+                                            }
+                                            else if (selectedTerm.StartAt.HasValue)
+                                            {
+                                                <span>بداية الفصل: @FormatTermDate(selectedTerm.StartAt)</span>
+                                            }
+                                            else
+                                            {
+                                                <span>نهاية الفصل: @FormatTermDate(selectedTerm.EndAt)</span>
+                                            }
+                                        </small>
+                                    }
+                                </div>
+                                <div class="d-flex gap-2 align-items-start">
+                                    <button type="button" class="btn btn-sm btn-outline-primary" @onclick="OpenEditTermDatesModal">
+                                        تعديل التواريخ
+                                    </button>
+                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => ShowDeleteConfirmation(selectedTerm)">
+                                        حذف
+                                    </button>
+                                </div>
                             </div>
                             <div class="card-body">
                                 <div class="row g-3">
@@ -115,6 +156,14 @@
                                     <div class="col-12 col-md-6">
                                         <div class="text-muted">رمز الفصل</div>
                                         <div dir="ltr">@selectedTerm.Code</div>
+                                    </div>
+                                    <div class="col-12 col-md-6">
+                                        <div class="text-muted">تاريخ بداية الفصل</div>
+                                        <div>@FormatTermDate(selectedTerm.StartAt)</div>
+                                    </div>
+                                    <div class="col-12 col-md-6">
+                                        <div class="text-muted">تاريخ نهاية الفصل</div>
+                                        <div>@FormatTermDate(selectedTerm.EndAt)</div>
                                     </div>
                                 </div>
                             </div>
@@ -144,10 +193,8 @@
                             }
                             else
                             {
-                                <!-- All students table with assignment checkbox -->
-                                <div class="d-flex justify-content-between align-items-center mb-3">
-                                    <h6 class="mb-0">قائمة الطلاب</h6>
-                                    <button class="btn btn-sm btn-outline-success" @onclick="OpenAddStudentModal">إضافة طالب جديد</button>
+                                <div class="mb-3">
+                                    <h6 class="mb-0">قائمة الطلاب (مستمر)</h6>
                                 </div>
                                 <div class="table-responsive">
                                     <table class="table table-striped table-hover align-middle">
@@ -275,9 +322,9 @@
                                             <thead class="table-light">
                                                 <tr>
                                                     <th style="width: 80px; position: sticky; right: 0; z-index: 1;" class="bg-light">اليوم</th>
-                                                    <th>8:30 <br><small class="text-muted">10:30</small></th>
-                                                    <th>10:30 <br><small class="text-muted">12:30</small></th>
-                                                    <th>12:30 <br><small class="text-muted">14:30</small></th>
+                                                    <th>@FormatTime12Ar(new TimeSpan(8, 30, 0)) <br><small class="text-muted">@FormatTime12Ar(new TimeSpan(10, 30, 0))</small></th>
+                                                    <th>@FormatTime12Ar(new TimeSpan(10, 30, 0)) <br><small class="text-muted">@FormatTime12Ar(new TimeSpan(12, 30, 0))</small></th>
+                                                    <th>@FormatTime12Ar(new TimeSpan(12, 30, 0)) <br><small class="text-muted">@FormatTime12Ar(new TimeSpan(14, 30, 0))</small></th>
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -360,7 +407,7 @@
                     <div class="row g-3 mb-3">
                         <div class="col-12 col-md-6">
                             <label class="form-label">الترم</label>
-                            <input class="form-control" value="@($"{selectedTerm?.EndYear}-{selectedTerm?.BeginYear} {selectedTerm?.TermType}")" disabled />
+                            <input class="form-control" value="@GetSelectedTermSummaryLine()" disabled />
                         </div>
                         <div class="col-12 col-md-6">
                             <label class="form-label">المادة</label>
@@ -453,83 +500,6 @@
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" @onclick="CancelDelete">إلغاء</button>
                     <button type="button" class="btn btn-danger" @onclick="ConfirmDelete">حذف</button>
-                </div>
-            </div>
-        </div>
-    </div>
-}
-
-@if (showAddStudentModal)
-{
-    <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" tabindex="-1">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title">إضافة طالب جديد</h5>
-                    <button type="button" class="btn-close" @onclick="CloseAddStudentModal"></button>
-                </div>
-                <div class="modal-body">
-                    <EditForm Model="@newStudent" OnValidSubmit="@HandleAddStudent">
-                        <DataAnnotationsValidator />
-                        <ValidationSummary class="text-danger" />
-
-                        @if (!string.IsNullOrEmpty(studentAddErrorMessage))
-                        {
-                            <div class="alert alert-danger" role="alert">@studentAddErrorMessage</div>
-                        }
-
-                        <div class="mb-3">
-                            <label class="form-label">الاسم الكامل <span class="text-danger">*</span></label>
-                            <InputText @bind-Value="newStudent.FullName" class="form-control" />
-                            <ValidationMessage For="@(() => newStudent.FullName)" />
-                        </div>
-
-                        <div class="mb-3">
-                            <label class="form-label">رقم الطالب <span class="text-danger">*</span></label>
-                            <InputText @bind-Value="newStudent.StudentNumber" class="form-control" />
-                            <ValidationMessage For="@(() => newStudent.StudentNumber)" />
-                        </div>
-
-                        <div class="mb-3">
-                            <label class="form-label">البريد الإلكتروني <span class="text-danger">*</span></label>
-                            <InputText @bind-Value="newStudent.Email" class="form-control" />
-                            <ValidationMessage For="@(() => newStudent.Email)" />
-                        </div>
-
-                        <div class="mb-3">
-                            <label class="form-label">رقم الهاتف</label>
-                            <InputText @bind-Value="newStudent.PhoneNumber" class="form-control" />
-                            <ValidationMessage For="@(() => newStudent.PhoneNumber)" />
-                        </div>
-
-                        <div class="mb-3">
-                            <label class="form-label">القسم <span class="text-danger">*</span></label>
-                            <InputText @bind-Value="newStudent.Department" class="form-control" />
-                            <ValidationMessage For="@(() => newStudent.Department)" />
-                        </div>
-
-                        <div class="mb-3">
-                            <label class="form-label">حالة الدراسة <span class="text-danger">*</span></label>
-                            <InputSelect @bind-Value="newStudent.StudyStatus" class="form-select">
-                                @foreach (var status in Enum.GetValues<StudyStatus>())
-                                {
-                                    <option value="@status">@status</option>
-                                }
-                            </InputSelect>
-                            <ValidationMessage For="@(() => newStudent.StudyStatus)" />
-                        </div>
-
-                        <div class="modal-footer px-0 pb-0 mt-4">
-                            <button type="button" class="btn btn-secondary" @onclick="CloseAddStudentModal">إلغاء</button>
-                            <button type="submit" class="btn btn-primary" disabled="@isAddingStudent">
-                                @if (isAddingStudent)
-                                {
-                                    <span class="spinner-border spinner-border-sm me-2"></span>
-                                }
-                                حفظ وإضافة للفصل
-                            </button>
-                        </div>
-                    </EditForm>
                 </div>
             </div>
         </div>
@@ -715,6 +685,16 @@
                             <label class="form-label">كود الترم</label>
                             <input class="form-control" value="@ComputedCode" disabled />
                         </div>
+
+                        <div class="mb-3 mt-3">
+                            <label class="form-label">تاريخ بداية الفصل <span class="text-danger">*</span></label>
+                            <InputDate @bind-Value="newTermStartAt" class="form-control" />
+                        </div>
+
+                        <div class="mb-0">
+                            <label class="form-label">تاريخ نهاية الفصل <span class="text-danger">*</span></label>
+                            <InputDate @bind-Value="newTermEndAt" class="form-control" />
+                        </div>
                     </EditForm>
                 </div>
                 <div class="modal-footer">
@@ -725,6 +705,45 @@
                             <span class="spinner-border spinner-border-sm me-2"></span>
                         }
                         إضافة
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (showEditTermDatesModal && selectedTerm != null)
+{
+    <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">تعديل تواريخ الفصل</h5>
+                    <button type="button" class="btn-close" @onclick="CloseEditTermDatesModal"></button>
+                </div>
+                <div class="modal-body">
+                    @if (!string.IsNullOrEmpty(editTermDatesError))
+                    {
+                        <div class="alert alert-danger" role="alert">@editTermDatesError</div>
+                    }
+                    <p class="text-muted small mb-3">الفصل: <strong dir="ltr">@selectedTerm.Code</strong> — @selectedTerm.TermType</p>
+                    <div class="mb-3">
+                        <label class="form-label">تاريخ بداية الفصل <span class="text-danger">*</span></label>
+                        <InputDate @bind-Value="editTermDatesStartAt" class="form-control" />
+                    </div>
+                    <div class="mb-0">
+                        <label class="form-label">تاريخ نهاية الفصل <span class="text-danger">*</span></label>
+                        <InputDate @bind-Value="editTermDatesEndAt" class="form-control" />
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseEditTermDatesModal" disabled="@isSavingTermDates">إلغاء</button>
+                    <button type="button" class="btn btn-primary" @onclick="SaveTermDates" disabled="@isSavingTermDates">
+                        @if (isSavingTermDates)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2"></span>
+                        }
+                        حفظ
                     </button>
                 </div>
             </div>
@@ -796,9 +815,9 @@
                         <div class="mb-3">
                             <label class="form-label">الفترة الزمنية <span class="text-danger">*</span></label>
                             <select class="form-select" @onchange="OnSchedulePeriodChanged">
-                                <option value="1" selected="@IsPeriodSelected(new TimeSpan(8, 30, 0))">8:30 - 10:30</option>
-                                <option value="2" selected="@IsPeriodSelected(new TimeSpan(10, 30, 0))">10:30 - 12:30</option>
-                                <option value="3" selected="@IsPeriodSelected(new TimeSpan(12, 30, 0))">12:30 - 14:30</option>
+                                <option value="1" selected="@IsPeriodSelected(new TimeSpan(8, 30, 0))">@FormatTimeRange12Ar(new TimeSpan(8, 30, 0), new TimeSpan(10, 30, 0))</option>
+                                <option value="2" selected="@IsPeriodSelected(new TimeSpan(10, 30, 0))">@FormatTimeRange12Ar(new TimeSpan(10, 30, 0), new TimeSpan(12, 30, 0))</option>
+                                <option value="3" selected="@IsPeriodSelected(new TimeSpan(12, 30, 0))">@FormatTimeRange12Ar(new TimeSpan(12, 30, 0), new TimeSpan(14, 30, 0))</option>
                             </select>
                         </div>
 
@@ -833,7 +852,7 @@
                     <ul>
                         <li>المادة: <strong>@scheduleToDelete.TermGroup.SubjectTerm.Subject.Name</strong></li>
                         <li>اليوم: <strong>@GetDayName(scheduleToDelete.DayOfWeek)</strong></li>
-                        <li>الفترة: <strong>@scheduleToDelete.StartTime.ToString(@"hh\:mm") - @scheduleToDelete.EndTime.ToString(@"hh\:mm")</strong></li>
+                        <li>الفترة: <strong>@FormatTimeRange12Ar(scheduleToDelete.StartTime, scheduleToDelete.EndTime)</strong></li>
                     </ul>
                 </div>
                 <div class="modal-footer">
@@ -846,6 +865,20 @@
 }
 
 @code {
+    private static string FormatTime12Ar(TimeSpan time)
+    {
+        var h = time.Hours;
+        var m = time.Minutes;
+        var isPm = h >= 12;
+        var h12 = h % 12;
+        if (h12 == 0) h12 = 12;
+        var suffix = isPm ? "م" : "ص";
+        return $"{h12}:{m:D2} {suffix}";
+    }
+
+    private static string FormatTimeRange12Ar(TimeSpan start, TimeSpan end)
+        => $"{FormatTime12Ar(start)} - {FormatTime12Ar(end)}";
+
     private IEnumerable<Term>? terms;
     private List<Term>? sortedTerms;
     private List<Term>? SidebarTerms;
@@ -861,13 +894,17 @@
     private string? addErrorMessage;
     private bool showAddModal = false;
 
+    private DateOnly? newTermStartAt;
+    private DateOnly? newTermEndAt;
+
+    private bool showEditTermDatesModal = false;
+    private DateOnly? editTermDatesStartAt;
+    private DateOnly? editTermDatesEndAt;
+    private string? editTermDatesError;
+    private bool isSavingTermDates = false;
+
     private int ComputedEndYear => newTerm.BeginYear + 1;
     private string ComputedCode => BuildTermCode(newTerm.BeginYear, newTerm.TermType);
-
-    private bool showAddStudentModal = false;
-    private bool isAddingStudent = false;
-    private Student newStudent = new();
-    private string? studentAddErrorMessage;
 
     private bool showStudentSubjectsModal = false;
     private Student? currentStudentForSubjects;
@@ -1014,6 +1051,8 @@
     private void InitializeNewTermDefaults()
     {
         addErrorMessage = null;
+        newTermStartAt = null;
+        newTermEndAt = null;
 
         // If it's the first term: user can choose BeginYear + TermType
         if (sortedTerms == null || sortedTerms.Count == 0)
@@ -1060,12 +1099,49 @@
         return $"{beginYear % 100:00}{endYear % 100:00}-{(int)termType}";
     }
 
+    private static string FormatTermDate(DateTime? utcDate)
+    {
+        if (!utcDate.HasValue) return "—";
+        return utcDate.Value.ToUniversalTime().ToString("yyyy-MM-dd");
+    }
+
+    private string GetSelectedTermSummaryLine()
+    {
+        if (selectedTerm == null) return string.Empty;
+        var line = $"{selectedTerm.EndYear}-{selectedTerm.BeginYear} {selectedTerm.TermType}";
+        if (selectedTerm.StartAt.HasValue || selectedTerm.EndAt.HasValue)
+        {
+            if (selectedTerm.StartAt.HasValue && selectedTerm.EndAt.HasValue)
+                line += $" — من {FormatTermDate(selectedTerm.StartAt)} إلى {FormatTermDate(selectedTerm.EndAt)}";
+            else if (selectedTerm.StartAt.HasValue)
+                line += $" — بداية {FormatTermDate(selectedTerm.StartAt)}";
+            else
+                line += $" — نهاية {FormatTermDate(selectedTerm.EndAt)}";
+        }
+        return line;
+    }
+
     private async Task HandleAddTerm()
     {
         isAdding = true;
         addErrorMessage = null;
         try
         {
+            if (!newTermStartAt.HasValue || !newTermEndAt.HasValue)
+            {
+                addErrorMessage = "تاريخ بداية الفصل وتاريخ نهاية الفصل مطلوبان.";
+                return;
+            }
+
+            if (newTermEndAt.Value < newTermStartAt.Value)
+            {
+                addErrorMessage = "تاريخ نهاية الفصل يجب أن يكون في أو بعد تاريخ البداية.";
+                return;
+            }
+
+            newTerm.StartAt = DateTime.SpecifyKind(newTermStartAt.Value.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+            newTerm.EndAt = DateTime.SpecifyKind(newTermEndAt.Value.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+
             // Keep computed fields consistent; service also enforces these.
             newTerm.EndYear = ComputedEndYear;
             newTerm.Code = ComputedCode;
@@ -1101,6 +1177,79 @@
     {
         showAddModal = false;
         addErrorMessage = null;
+    }
+
+    private void OpenEditTermDatesModal()
+    {
+        if (selectedTerm == null) return;
+        editTermDatesError = null;
+        editTermDatesStartAt = selectedTerm.StartAt.HasValue
+            ? DateOnly.FromDateTime(selectedTerm.StartAt.Value.ToUniversalTime())
+            : null;
+        editTermDatesEndAt = selectedTerm.EndAt.HasValue
+            ? DateOnly.FromDateTime(selectedTerm.EndAt.Value.ToUniversalTime())
+            : null;
+        showEditTermDatesModal = true;
+    }
+
+    private void CloseEditTermDatesModal()
+    {
+        showEditTermDatesModal = false;
+        editTermDatesError = null;
+    }
+
+    private async Task SaveTermDates()
+    {
+        if (selectedTermId == null || selectedTerm == null) return;
+
+        if (!editTermDatesStartAt.HasValue || !editTermDatesEndAt.HasValue)
+        {
+            editTermDatesError = "تاريخ بداية الفصل وتاريخ نهاية الفصل مطلوبان.";
+            return;
+        }
+
+        if (editTermDatesEndAt.Value < editTermDatesStartAt.Value)
+        {
+            editTermDatesError = "تاريخ نهاية الفصل يجب أن يكون في أو بعد تاريخ البداية.";
+            return;
+        }
+
+        isSavingTermDates = true;
+        editTermDatesError = null;
+        try
+        {
+            var startUtc = DateTime.SpecifyKind(editTermDatesStartAt.Value.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+            var endUtc = DateTime.SpecifyKind(editTermDatesEndAt.Value.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+
+            await TermService.UpdateTermDatesAsync(selectedTermId.Value, startUtc, endUtc);
+            successMessage = "تم تحديث تواريخ الفصل.";
+            showEditTermDatesModal = false;
+            await RefreshTermsListsAsync();
+            await LoadSelectedTerm(selectedTermId.Value);
+        }
+        catch (Exception ex)
+        {
+            editTermDatesError = $"حدث خطأ: {ex.Message}";
+            if (ex.InnerException != null)
+                editTermDatesError += $" — {ex.InnerException.Message}";
+        }
+        finally
+        {
+            isSavingTermDates = false;
+        }
+    }
+
+    private async Task RefreshTermsListsAsync()
+    {
+        terms = await TermService.GetAllAsync();
+        sortedTerms = (terms ?? Enumerable.Empty<Term>())
+            .OrderByDescending(t => t.BeginYear)
+            .ThenByDescending(t => t.TermType)
+            .ToList();
+        SidebarTerms = (terms ?? Enumerable.Empty<Term>())
+            .OrderBy(t => t.BeginYear)
+            .ThenBy(t => t.TermType)
+            .ToList();
     }
 
     private async Task SubmitAddForm()
@@ -1340,7 +1489,9 @@
         isStudentsLoading = true;
         try
         {
-            allStudents = (await StudentService.GetAllAsync()).ToList();
+            allStudents = (await StudentService.GetAllAsync())
+                .Where(s => s.StudyStatus == StudyStatus.مستمر)
+                .ToList();
             termStudents = await TermService.GetTermStudentsAsync(selectedTermId.Value);
         }
         catch (Exception ex)
@@ -1368,48 +1519,6 @@
 
         // Refresh local termStudents list
         termStudents = await TermService.GetTermStudentsAsync(selectedTermId.Value);
-    }
-
-    private void OpenAddStudentModal()
-    {
-        newStudent = new Student { EnrollmentDate = DateTime.UtcNow };
-        studentAddErrorMessage = null;
-        showAddStudentModal = true;
-    }
-
-    private void CloseAddStudentModal()
-    {
-        showAddStudentModal = false;
-        studentAddErrorMessage = null;
-    }
-
-    private async Task HandleAddStudent()
-    {
-        if (selectedTermId == null) return;
-        isAddingStudent = true;
-        studentAddErrorMessage = null;
-        try
-        {
-            // 1. Create student
-            var createdStudent = await StudentService.CreateAsync(newStudent);
-            
-            // 2. Automatically enroll in current term
-            await TermService.SetTermStudentAsync(selectedTermId.Value, createdStudent.Id, true);
-            
-            // 3. Refresh lists
-            await LoadStudentsForTerm();
-            
-            showAddStudentModal = false;
-            successMessage = "تم إضافة الطالب بنجاح وإلحاقه بالفصل الدراسي الحالي.";
-        }
-        catch (Exception ex)
-        {
-            studentAddErrorMessage = $"حدث خطأ: {ex.Message}";
-        }
-        finally
-        {
-            isAddingStudent = false;
-        }
     }
 
     private void OpenStudentSubjectsModal(Student student)

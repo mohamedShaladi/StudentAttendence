@@ -37,6 +37,12 @@ public class TermService : ITermService
 
     public async Task<Term> CreateAsync(Term term)
     {
+        if (term.StartAt is null || term.EndAt is null)
+            throw new InvalidOperationException("تاريخ بداية الفصل وتاريخ نهاية الفصل مطلوبان.");
+
+        if (term.EndAt < term.StartAt)
+            throw new InvalidOperationException("تاريخ نهاية الفصل يجب أن يكون في أو بعد تاريخ البداية.");
+
         term.EndYear = term.BeginYear + 1;
         term.Code = BuildTermCode(term.BeginYear, term.TermType);
         term.CreatedAt = DateTime.UtcNow;
@@ -46,6 +52,24 @@ public class TermService : ITermService
     public async Task DeleteAsync(int id)
     {
         await _repository.DeleteAsync(id);
+    }
+
+    public async Task UpdateTermDatesAsync(int termId, DateTime? startAt, DateTime? endAt)
+    {
+        if (startAt is null || endAt is null)
+            throw new InvalidOperationException("تاريخ بداية الفصل وتاريخ نهاية الفصل مطلوبان.");
+
+        if (endAt < startAt)
+            throw new InvalidOperationException("تاريخ نهاية الفصل يجب أن يكون في أو بعد تاريخ البداية.");
+
+        var term = await _db.Terms.FindAsync(termId);
+        if (term == null)
+            throw new InvalidOperationException($"لم يتم العثور على الفصل برقم {termId}");
+
+        term.StartAt = startAt;
+        term.EndAt = endAt;
+        term.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
     }
 
     public async Task<bool> ExistsAsync(int id)

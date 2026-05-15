@@ -1,0 +1,369 @@
+@page "/lectures"
+@rendermode InteractiveServer
+@using System.Globalization
+@inject ITermService TermService
+@inject IScheduledLectureService ScheduledLectureService
+
+<PageTitle>المحاضرات</PageTitle>
+
+<div class="container-fluid py-3" dir="rtl">
+    <h4 class="mb-3">المحاضرات</h4>
+
+    @if (!string.IsNullOrEmpty(statusMessage))
+    {
+        <div class="alert @(isErrorMessage ? "alert-danger" : "alert-success") alert-dismissible fade show" role="alert">
+            @statusMessage
+            <button type="button" class="btn-close" @onclick="() => { statusMessage = null; isErrorMessage = false; }"></button>
+        </div>
+    }
+
+    <div class="card mb-3">
+        <div class="card-body row g-3 align-items-end">
+            <div class="col-12 col-md-4">
+                <label class="form-label">الفصل الدراسي</label>
+                <select class="form-select" value="@selectedTermIdAfterBind" @onchange="OnTermSelectChange">
+                    <option value="0">— اختر الفصل —</option>
+                    @foreach (var t in termsList)
+                    {
+                        <option value="@t.Id">@t.TermType — @t.BeginYear/@t.EndYear (@t.Code)</option>
+                    }
+                </select>
+            </div>
+            <div class="col-12 col-md-3">
+                <label class="form-label">من تاريخ</label>
+                <InputDate TValue="DateOnly?" @bind-Value="filterFrom" class="form-control" @bind-Value:after="OnRangeChangedAsync" />
+            </div>
+            <div class="col-12 col-md-3">
+                <label class="form-label">إلى تاريخ</label>
+                <InputDate TValue="DateOnly?" @bind-Value="filterTo" class="form-control" @bind-Value:after="OnRangeChangedAsync" />
+            </div>
+            <div class="col-12 col-md-2">
+                <button type="button" class="btn btn-outline-primary w-100" @onclick="LoadGridAsync" disabled="@(selectedTermId is null || isLoading)">تحديث العرض</button>
+            </div>
+        </div>
+    </div>
+
+    @if (selectedTerm != null)
+    {
+        <div class="mb-3 d-flex flex-wrap gap-2 align-items-center">
+            @if (selectedTerm.SchedulePosted)
+            {
+                <span class="badge bg-success">تم نشر الجدول</span>
+            }
+            else
+            {
+                <span class="badge bg-warning text-dark">لم يُنشر الجدول بعد</span>
+                <button type="button" class="btn btn-primary btn-sm" @onclick="PostScheduleAsync" disabled="@(isPosting || isLoading)">
+                    @if (isPosting)
+                    {
+                        <span class="spinner-border spinner-border-sm me-1"></span>
+                    }
+                    نشر الجدول وإنشاء المحاضرات
+                </button>
+            }
+        </div>
+    }
+
+    @if (isLoading)
+    {
+        <div class="text-center py-5">
+            <div class="spinner-border" role="status"></div>
+        </div>
+    }
+    else if (selectedTermId is null)
+    {
+        <div class="alert alert-info">اختر فصلاً لعرض جدول المحاضرات.</div>
+    }
+    else if (filterFrom is null || filterTo is null)
+    {
+        <div class="alert alert-warning">حدد نطاق التواريخ (من — إلى).</div>
+    }
+    else if (filterTo < filterFrom)
+    {
+        <div class="alert alert-danger">تاريخ «إلى» يجب أن يكون بعد أو يساوي «من».</div>
+    }
+    else
+    {
+        <div class="table-responsive lectures-grid-wrap">
+            <table class="table table-bordered table-sm text-center align-middle" dir="rtl" style="min-width: 520px;">
+                <thead class="table-light">
+                    <tr>
+                        <th style="min-width: 110px; position: sticky; right: 0; z-index: 2;" class="bg-light">اليوم والتاريخ</th>
+                        @foreach (var p in SchedulePeriods)
+                        {
+                            <th>
+                                <div>@FormatTime12Ar(p.Start)</div>
+                                <small class="text-muted">@FormatTime12Ar(p.End)</small>
+                            </th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (var d = filterFrom.Value; d <= filterTo.Value; d = d.AddDays(1))
+                    {
+                        var rowDate = d;
+                        var isFriday = rowDate.DayOfWeek == DayOfWeek.Friday;
+                        <tr class="@(isFriday ? "lecture-row-friday" : "")">
+                            <td class="fw-bold lecture-date-cell @(isFriday ? "lecture-date-friday" : "bg-light")" style="position: sticky; right: 0; z-index: 1; vertical-align: middle;">
+                                <div>@rowDate.ToString("d-M-yyyy", CultureInfo.InvariantCulture)</div>
+                                <small class="@(isFriday ? "text-dark fw-semibold" : "text-muted")">@GetDayName(rowDate.DayOfWeek)</small>
+                            </td>
+                            @foreach (var p in SchedulePeriods)
+                            {
+                                var cellLectures = lecturesForGrid
+                                    .Where(l => l.OccurrenceDate == rowDate
+                                        && l.TermGroupSchedule!.StartTime == p.Start
+                                        && l.TermGroupSchedule.EndTime == p.End)
+                                    .ToList();
+                                <td class="text-start align-top lecture-period-cell @(isFriday ? "lecture-period-friday" : "")" style="min-width: 140px;">
+                                    @foreach (var lec in cellLectures)
+                                    {
+                                        var sch = lec.TermGroupSchedule!;
+                                        var tg = sch.TermGroup!;
+                                        var subj = tg.SubjectTerm!.Subject!;
+                                        <div class="card mb-1 border-primary shadow-sm">
+                                            <div class="card-body p-1" style="font-size: 0.75rem;">
+                                                <div class="flex-grow-1" style="min-width:0;">
+                                                    <span class="fw-bold text-primary" style="word-break:break-word;">@subj.Name</span>
+                                                    <span class="text-muted"> — </span>
+                                                    <span class="text-success fw-semibold">@GetGroupNameLabel(tg.GroupName)</span>
+                                                    <span class="text-muted"> — </span>
+                                                    <span class="text-dark">@tg.FacultyMember!.FullName</span>
+                                                </div>
+                                                @if (sch.Room != null)
+                                                {
+                                                    <div class="text-muted mt-1"><i class="bi bi-geo-alt-fill text-secondary"></i> @sch.Room.Name</div>
+                                                }
+                                                else
+                                                {
+                                                    <div class="text-muted fst-italic mt-1">- بدون قاعة -</div>
+                                                }
+                                                <div class="mt-1 pt-1 border-top border-light">
+                                                    <label class="form-label small mb-0 text-muted">الحالة</label>
+                                                    <select class="form-select form-select-sm" value="@((int)lec.Status)" @onchange="e => OnLectureStatusChanged(lec.Id, e)">
+                                                        @foreach (var st in Enum.GetValues<LectureStatus>())
+                                                        {
+                                                            <option value="@((int)st)">@LectureStatusDisplay(st)</option>
+                                                        }
+                                                    </select>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <style>
+            .lecture-row-friday {
+                --bs-table-bg: transparent;
+                background-color: #fff3cd !important;
+            }
+            .lecture-date-friday {
+                background-color: #ffe69c !important;
+            }
+            .lecture-period-friday {
+                background-color: rgba(255, 243, 205, 0.65);
+            }
+        </style>
+    }
+</div>
+
+@code {
+    private List<Term> termsList = new();
+    private int selectedTermIdAfterBind;
+    private int? selectedTermId;
+    private Term? selectedTerm;
+    private DateOnly? filterFrom;
+    private DateOnly? filterTo;
+    private List<ScheduledLecture> lecturesForGrid = new();
+    private bool isLoading;
+    private bool isPosting;
+    private string? statusMessage;
+    private bool isErrorMessage;
+
+    private static readonly (TimeSpan Start, TimeSpan End)[] SchedulePeriods =
+    {
+        (new TimeSpan(8, 30, 0), new TimeSpan(10, 30, 0)),
+        (new TimeSpan(10, 30, 0), new TimeSpan(12, 30, 0)),
+        (new TimeSpan(12, 30, 0), new TimeSpan(14, 30, 0)),
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        isLoading = true;
+        try
+        {
+            termsList = (await TermService.GetAllAsync()).OrderByDescending(t => t.BeginYear).ThenByDescending(t => t.TermType).ToList();
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task OnTermSelectChange(ChangeEventArgs e)
+    {
+        selectedTermIdAfterBind = int.TryParse(e.Value?.ToString(), out var id) ? id : 0;
+        await ApplyTermSelectionAsync();
+    }
+
+    private async Task ApplyTermSelectionAsync()
+    {
+        statusMessage = null;
+        isErrorMessage = false;
+        selectedTermId = selectedTermIdAfterBind > 0 ? selectedTermIdAfterBind : null;
+        lecturesForGrid = new();
+
+        if (selectedTermId is null)
+        {
+            selectedTerm = null;
+            filterFrom = null;
+            filterTo = null;
+            return;
+        }
+
+        isLoading = true;
+        try
+        {
+            selectedTerm = await TermService.GetByIdAsync(selectedTermId.Value);
+            if (selectedTerm?.StartAt is not null && selectedTerm.EndAt is not null)
+            {
+                filterFrom = DateOnly.FromDateTime(selectedTerm.StartAt.Value.ToUniversalTime());
+                filterTo = DateOnly.FromDateTime(selectedTerm.EndAt.Value.ToUniversalTime());
+            }
+            else
+            {
+                filterFrom = DateOnly.FromDateTime(DateTime.UtcNow);
+                filterTo = filterFrom.Value.AddMonths(1);
+            }
+
+            await LoadGridAsync();
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task OnRangeChangedAsync()
+    {
+        statusMessage = null;
+        isErrorMessage = false;
+        if (selectedTermId is not null && filterFrom is not null && filterTo is not null && filterTo >= filterFrom)
+            await LoadGridAsync();
+    }
+
+    private async Task LoadGridAsync()
+    {
+        if (selectedTermId is null || filterFrom is null || filterTo is null || filterTo < filterFrom)
+        {
+            lecturesForGrid = new();
+            return;
+        }
+
+        isLoading = true;
+        try
+        {
+            if (selectedTerm?.SchedulePosted == true)
+            {
+                lecturesForGrid = await ScheduledLectureService.GetLecturesInRangeAsync(selectedTermId.Value, filterFrom.Value, filterTo.Value);
+            }
+            else
+                lecturesForGrid = new();
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"تعذر تحميل المحاضرات: {ex.Message}";
+            isErrorMessage = true;
+            lecturesForGrid = new();
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task PostScheduleAsync()
+    {
+        if (selectedTermId is null) return;
+        isPosting = true;
+        statusMessage = null;
+        isErrorMessage = false;
+        try
+        {
+            await ScheduledLectureService.PostScheduleForTermAsync(selectedTermId.Value);
+            selectedTerm = await TermService.GetByIdAsync(selectedTermId.Value);
+            statusMessage = "تم نشر الجدول وإنشاء المحاضرات بنجاح.";
+            await LoadGridAsync();
+        }
+        catch (Exception ex)
+        {
+            statusMessage = ex.Message;
+            isErrorMessage = true;
+        }
+        finally
+        {
+            isPosting = false;
+        }
+    }
+
+    private async Task OnLectureStatusChanged(int lectureId, ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value?.ToString(), out var v) || !Enum.IsDefined(typeof(LectureStatus), v))
+            return;
+        try
+        {
+            await ScheduledLectureService.UpdateLectureStatusAsync(lectureId, (LectureStatus)v);
+            var lec = lecturesForGrid.FirstOrDefault(l => l.Id == lectureId);
+            if (lec != null) lec.Status = (LectureStatus)v;
+        }
+        catch (Exception ex)
+        {
+            statusMessage = ex.Message;
+            isErrorMessage = true;
+        }
+    }
+
+    private static string FormatTime12Ar(TimeSpan time)
+    {
+        var h = time.Hours;
+        var m = time.Minutes;
+        var isPm = h >= 12;
+        var h12 = h % 12;
+        if (h12 == 0) h12 = 12;
+        var suffix = isPm ? "م" : "ص";
+        return $"{h12}:{m:D2} {suffix}";
+    }
+
+    private static string GetDayName(DayOfWeek day) => day switch
+    {
+        DayOfWeek.Saturday => "السبت",
+        DayOfWeek.Sunday => "الأحد",
+        DayOfWeek.Monday => "الإثنين",
+        DayOfWeek.Tuesday => "الثلاثاء",
+        DayOfWeek.Wednesday => "الأربعاء",
+        DayOfWeek.Thursday => "الخميس",
+        DayOfWeek.Friday => "الجمعة",
+        _ => day.ToString()
+    };
+
+    private static string GetGroupNameLabel(GroupName gn) => gn switch
+    {
+        GroupName.المجموعة_أ => "المجموعة أ",
+        GroupName.المجموعة_ب => "المجموعة ب",
+        GroupName.المجموعة_ج => "المجموعة ج",
+        _ => gn.ToString()
+    };
+
+    private static string LectureStatusDisplay(LectureStatus s) => s switch
+    {
+        LectureStatus.غير_محدد => "غير محدد",
+        LectureStatus.غير_منجزة => "غير منجزة",
+        LectureStatus.منجزة => "منجزة",
+        _ => s.ToString()
+    };
+}

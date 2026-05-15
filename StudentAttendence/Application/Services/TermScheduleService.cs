@@ -41,6 +41,27 @@ public class TermScheduleService : ITermScheduleService
             throw new InvalidOperationException("المجموعة غير موجودة");
         }
 
+        var weeklyHours = await _db.TermGroups
+            .Where(tg => tg.Id == slot.TermGroupId)
+            .Select(tg => tg.SubjectTerm.Subject.WeeklyHours)
+            .FirstOrDefaultAsync();
+
+        var existingSlots = await _db.TermGroupSchedules
+            .Where(s => s.TermGroupId == slot.TermGroupId)
+            .Select(s => new { s.StartTime, s.EndTime })
+            .ToListAsync();
+
+        var existingMinutes = existingSlots.Sum(s => (s.EndTime - s.StartTime).TotalMinutes);
+        var newSlotMinutes = (slot.EndTime - slot.StartTime).TotalMinutes;
+        var maxMinutes = weeklyHours * 60.0;
+
+        if (existingMinutes + newSlotMinutes > maxMinutes)
+        {
+            var totalHours = (existingMinutes + newSlotMinutes) / 60.0;
+            throw new InvalidOperationException(
+                $"إجمالي ساعات الجدول للمجموعة ({totalHours:0.#}) يتجاوز الساعات الأسبوعية للمادة ({weeklyHours})");
+        }
+
         // Check for overlaps in the same room ONLY if a room is assigned.
         if (slot.RoomId.HasValue)
         {

@@ -9,6 +9,8 @@ public interface ITermService
     Task<Term?> GetByIdWithStudentsAsync(int id);
     Task<Term> CreateAsync(Term term);
     Task DeleteAsync(int id);
+    /// <summary>تحديث تاريخ بداية ونهاية الفصل فقط.</summary>
+    Task UpdateTermDatesAsync(int termId, DateTime? startAt, DateTime? endAt);
     Task<bool> ExistsAsync(int id);
 
     // TermStudent management

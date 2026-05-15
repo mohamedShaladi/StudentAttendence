@@ -21,11 +21,21 @@ public class Term
     [StringLength(10, ErrorMessage = "كود الترم يجب ألا يتجاوز 10 أحرف")]
     public string Code { get; set; } = string.Empty;
 
+    [Display(Name = "تاريخ بداية الفصل")]
+    public DateTime? StartAt { get; set; }
+
+    [Display(Name = "تاريخ نهاية الفصل")]
+    public DateTime? EndAt { get; set; }
+
+    /// <summary>بعد نشر الجدول تُنشأ محاضرات ScheduledLecture للفترة من StartAt إلى EndAt.</summary>
+    public bool SchedulePosted { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAt { get; set; }
 
     // علاقات
     public ICollection<TermStudent> TermStudents { get; set; } = new List<TermStudent>();
     public ICollection<SubjectTerm> SubjectTerms { get; set; } = new List<SubjectTerm>();
+    public ICollection<ScheduledLecture> ScheduledLectures { get; set; } = new List<ScheduledLecture>();
 }
 

@@ -20,6 +20,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<TermStudentSubjectGroup> TermStudentSubjectGroups { get; set; }
     public DbSet<Room> Rooms { get; set; }
     public DbSet<TermGroupSchedule> TermGroupSchedules { get; set; }
+    public DbSet<ScheduledLecture> ScheduledLectures { get; set; }
     public DbSet<Manager> Managers { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -201,6 +202,16 @@ public class ApplicationDbContext : DbContext
                     .IsRequired()
                     .HasMaxLength(10);
 
+                entity.Property(e => e.StartAt)
+                    .HasConversion(
+                        v => v.HasValue ? v.Value.ToUniversalTime() : (DateTime?)null,
+                        v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : null);
+
+                entity.Property(e => e.EndAt)
+                    .HasConversion(
+                        v => v.HasValue ? v.Value.ToUniversalTime() : (DateTime?)null,
+                        v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : null);
+
                 // Ensure all DateTime properties are stored as UTC
                 entity.Property(e => e.CreatedAt)
                     .HasConversion(
@@ -212,6 +223,39 @@ public class ApplicationDbContext : DbContext
                         v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : null);
 
                 entity.HasIndex(e => e.Code)
+                    .IsUnique();
+
+                entity.Property(e => e.SchedulePosted)
+                    .IsRequired();
+            });
+
+            modelBuilder.Entity<ScheduledLecture>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.OccurrenceDate)
+                    .HasColumnType("date");
+
+                entity.Property(e => e.Status)
+                    .IsRequired()
+                    .HasConversion<string>();
+
+                entity.Property(e => e.CreatedAt)
+                    .HasConversion(
+                        v => v.ToUniversalTime(),
+                        v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+
+                entity.HasOne(e => e.Term)
+                    .WithMany(t => t.ScheduledLectures)
+                    .HasForeignKey(e => e.TermId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(e => e.TermGroupSchedule)
+                    .WithMany()
+                    .HasForeignKey(e => e.TermGroupScheduleId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasIndex(e => new { e.TermGroupScheduleId, e.OccurrenceDate })
                     .IsUnique();
             });
 

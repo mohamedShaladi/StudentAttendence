@@ -54,6 +54,16 @@
                             <input class="form-control" value="@termCode" disabled />
                         </div>
 
+                        <div class="mb-3">
+                            <label class="form-label">تاريخ بداية الفصل <span class="text-danger">*</span></label>
+                            <InputDate @bind-Value="termStartAt" class="form-control" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">تاريخ نهاية الفصل <span class="text-danger">*</span></label>
+                            <InputDate @bind-Value="termEndAt" class="form-control" />
+                        </div>
+
                         <div class="d-flex gap-2">
                             <button type="submit" class="btn btn-primary" disabled="@isSubmitting">
                                 @if (isSubmitting)
@@ -78,6 +88,9 @@
     private int endYear => term.BeginYear + 1;
     private string termCode => BuildTermCode(term.BeginYear, term.TermType);
 
+    private DateOnly? termStartAt;
+    private DateOnly? termEndAt;
+
     protected override void OnInitialized()
     {
         term.BeginYear = DateTime.Today.Year;
@@ -96,6 +109,21 @@
         errorMessage = null;
         try
         {
+            if (!termStartAt.HasValue || !termEndAt.HasValue)
+            {
+                errorMessage = "تاريخ بداية الفصل وتاريخ نهاية الفصل مطلوبان.";
+                return;
+            }
+
+            if (termEndAt.Value < termStartAt.Value)
+            {
+                errorMessage = "تاريخ نهاية الفصل يجب أن يكون في أو بعد تاريخ البداية.";
+                return;
+            }
+
+            term.StartAt = DateTime.SpecifyKind(termStartAt.Value.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+            term.EndAt = DateTime.SpecifyKind(termEndAt.Value.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+
             // server will enforce EndYear + Code too, but we keep model consistent client-side
             term.EndYear = endYear;
 
