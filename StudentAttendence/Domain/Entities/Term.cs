@@ -27,7 +27,7 @@ public class Term
     [Display(Name = "تاريخ نهاية الفصل")]
     public DateTime? EndAt { get; set; }
 
-    /// <summary>بعد نشر الجدول تُنشأ محاضرات ScheduledLecture للفترة من StartAt إلى EndAt.</summary>
+    /// <summary>بعد اعتماد الجدول تُنشأ محاضرات ScheduledLecture؛ يُعاد إلى false عند أي تعديل على TermGroupSchedule.</summary>
     public bool SchedulePosted { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

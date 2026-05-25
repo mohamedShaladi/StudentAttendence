@@ -21,6 +21,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<Room> Rooms { get; set; }
     public DbSet<TermGroupSchedule> TermGroupSchedules { get; set; }
     public DbSet<ScheduledLecture> ScheduledLectures { get; set; }
+    public DbSet<LectureAttendance> LectureAttendances { get; set; }
     public DbSet<Manager> Managers { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -245,6 +246,13 @@ public class ApplicationDbContext : DbContext
                         v => v.ToUniversalTime(),
                         v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
 
+                entity.Property(e => e.Qr)
+                    .IsRequired()
+                    .HasDefaultValueSql("gen_random_uuid()");
+
+                entity.HasIndex(e => e.Qr)
+                    .IsUnique();
+
                 entity.HasOne(e => e.Term)
                     .WithMany(t => t.ScheduledLectures)
                     .HasForeignKey(e => e.TermId)
@@ -256,6 +264,27 @@ public class ApplicationDbContext : DbContext
                     .OnDelete(DeleteBehavior.Cascade);
 
                 entity.HasIndex(e => new { e.TermGroupScheduleId, e.OccurrenceDate })
+                    .IsUnique();
+            });
+
+            modelBuilder.Entity<LectureAttendance>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.Attended)
+                    .IsRequired();
+
+                entity.HasOne(e => e.ScheduledLecture)
+                    .WithMany(l => l.AttendanceRecords)
+                    .HasForeignKey(e => e.ScheduledLectureId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(e => e.TermStudentSubjectGroup)
+                    .WithMany()
+                    .HasForeignKey(e => e.TermStudentSubjectGroupId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasIndex(e => new { e.ScheduledLectureId, e.TermStudentSubjectGroupId })
                     .IsUnique();
             });
 

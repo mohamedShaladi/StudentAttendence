@@ -67,6 +67,8 @@ using (var scope = app.Services.CreateScope())
             logger.LogInformation("Database created and migrations applied successfully.");
         }
 
+        await LectureAttendanceSchemaEnsurer.EnsureAsync(context, logger);
+
         // Seed Admin User
         if (!await context.Managers.AnyAsync())
         {

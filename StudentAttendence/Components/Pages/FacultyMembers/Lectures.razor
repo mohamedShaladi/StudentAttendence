@@ -1,0 +1,310 @@
+@page "/faculty/lectures"
+@layout FacultyLayout
+@rendermode InteractiveServer
+@using System.Globalization
+@using StudentAttendence.Application.Services
+@using StudentAttendence.Domain.Entities
+@using StudentAttendence.Domain.Enums
+@inject CurrentUserState UserState
+@inject ITermService TermService
+@inject IScheduledLectureService ScheduledLectureService
+@inject NavigationManager NavManager
+
+<PageTitle>محاضراتي</PageTitle>
+
+@if (isLoading)
+{
+    <div class="text-center my-5">
+        <div class="spinner-border text-info" role="status">
+            <span class="visually-hidden">جاري التحميل...</span>
+        </div>
+    </div>
+}
+else
+{
+    <div class="faculty-page-hero mt-3 mt-md-4 mb-3">
+        <h2 class="fw-bold mb-1">📚 محاضراتي</h2>
+        <p class="opacity-75">اختر الفصل ونطاق التواريخ</p>
+    </div>
+
+    <div class="card faculty-filters-card mb-3">
+        <div class="card-body py-2 px-3">
+            <div class="faculty-filters-toolbar">
+                <div class="filter-term">
+                    <label class="form-label small text-muted mb-1">الفصل الدراسي</label>
+                    <select class="form-select form-select-sm" @onchange="OnTermChanged">
+                        @foreach (var t in allTerms)
+                        {
+                            <option value="@t.Id" selected="@(t.Id == selectedTermId)">
+                                @t.TermType — @t.BeginYear / @t.EndYear (@t.Code)
+                            </option>
+                        }
+                    </select>
+                </div>
+                <div class="filter-date">
+                    <label class="form-label small text-muted mb-1">من تاريخ</label>
+                    <InputDate TValue="DateOnly?" @bind-Value="filterFrom" class="form-control form-control-sm" @bind-Value:after="OnRangeChangedAsync" />
+                </div>
+                <div class="filter-date">
+                    <label class="form-label small text-muted mb-1">إلى تاريخ</label>
+                    <InputDate TValue="DateOnly?" @bind-Value="filterTo" class="form-control form-control-sm" @bind-Value:after="OnRangeChangedAsync" />
+                </div>
+                @if (selectedTerm != null)
+                {
+                    <div class="filter-badge">
+                        @if (selectedTerm.SchedulePosted)
+                        {
+                            <span class="badge bg-success">معتمد</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-warning text-dark">غير معتمد</span>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger py-2 small">@errorMessage</div>
+    }
+    else if (isLecturesLoading)
+    {
+        <div class="text-center my-4">
+            <div class="spinner-border text-primary" role="status"></div>
+        </div>
+    }
+    else if (selectedTerm?.SchedulePosted != true)
+    {
+        <div class="card border-0 shadow-sm p-4 text-center" style="border-radius:16px;">
+            <div style="font-size:2.5rem;">⏳</div>
+            <h5 class="mt-2 text-muted small">جدول المحاضرات غير معتمد لهذا الفصل بعد.</h5>
+        </div>
+    }
+    else if (filterFrom is null || filterTo is null)
+    {
+        <div class="alert alert-warning py-2 small">حدد نطاق التواريخ.</div>
+    }
+    else if (filterTo < filterFrom)
+    {
+        <div class="alert alert-danger py-2 small">تاريخ «إلى» يجب أن يكون بعد أو يساوي «من».</div>
+    }
+    else if (!myLectures.Any())
+    {
+        <div class="card border-0 shadow-sm p-4 text-center" style="border-radius:16px;">
+            <div style="font-size:2.5rem;">📭</div>
+            <h5 class="mt-2 text-muted small">لا توجد محاضرات لك في هذا النطاق.</h5>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive faculty-schedule-grid-wrap">
+            <table class="table table-bordered table-sm text-center align-middle faculty-schedule-grid" dir="rtl">
+                <thead class="table-light">
+                    <tr>
+                        <th class="faculty-grid-day-col bg-light">اليوم والتاريخ</th>
+                        @foreach (var period in FacultySchedulePeriods.Periods)
+                        {
+                            <th class="faculty-grid-period-col">
+                                @FacultySchedulePeriods.FormatTime12Ar(period.Start)
+                                <br /><small class="text-muted">@FacultySchedulePeriods.FormatTime12Ar(period.End)</small>
+                            </th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var rowDate in lectureDates)
+                    {
+                        var isFriday = rowDate.DayOfWeek == DayOfWeek.Friday;
+                        <tr class="@(isFriday ? "faculty-row-friday" : "")">
+                            <td class="fw-bold faculty-grid-day-col @(isFriday ? "faculty-date-friday" : "bg-light")">
+                                <div>@rowDate.ToString("d-M-yyyy", CultureInfo.InvariantCulture)</div>
+                                <small class="@(isFriday ? "text-dark fw-semibold" : "text-muted")">@FacultySchedulePeriods.GetDayName(rowDate.DayOfWeek)</small>
+                            </td>
+                            @foreach (var period in FacultySchedulePeriods.Periods)
+                            {
+                                var cellLectures = myLectures
+                                    .Where(l => l.OccurrenceDate == rowDate
+                                        && l.TermGroupSchedule != null
+                                        && FacultySchedulePeriods.Matches(
+                                            l.TermGroupSchedule.StartTime,
+                                            l.TermGroupSchedule.EndTime,
+                                            period.Start,
+                                            period.End))
+                                    .ToList();
+                                <td class="faculty-grid-cell faculty-grid-period-col @(isFriday ? "faculty-period-friday" : "")">
+                                    @foreach (var lec in cellLectures)
+                                    {
+                                        var sch = lec.TermGroupSchedule!;
+                                        var tg = sch.TermGroup!;
+                                        var subj = tg.SubjectTerm!.Subject!;
+                                        <div role="button" tabindex="0" class="card mb-1 border-primary shadow-sm faculty-grid-slot-card text-decoration-none text-reset d-block"
+                                             @onclick="() => OpenLecture(lec.Id)" @onkeydown="e => OnLectureCardKey(e, lec.Id)">
+                                            <div class="card-body">
+                                                <span class="fw-bold text-primary" style="word-break:break-word;">@subj.Name</span>
+                                                <span class="text-muted"> - </span>
+                                                <span class="text-success fw-semibold">@FacultySchedulePeriods.GetGroupNameLabel(tg.GroupName)</span>
+                                                @if (sch.Room != null)
+                                                {
+                                                    <div class="text-muted mt-1"><i class="bi bi-geo-alt-fill text-secondary"></i> @sch.Room.Name</div>
+                                                }
+                                                else
+                                                {
+                                                    <div class="text-muted fst-italic mt-1">- بدون قاعة -</div>
+                                                }
+                                                <div class="mt-1 pt-1 border-top border-light">
+                                                    <span class="badge @GetStatusBadgeClass(lec.Status)">@LectureStatusDisplay(lec.Status)</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private List<Term> allTerms = new();
+    private Term? selectedTerm;
+    private int selectedTermId;
+    private int facultyId;
+    private DateOnly? filterFrom;
+    private DateOnly? filterTo;
+    private List<ScheduledLecture> myLectures = new();
+    private List<DateOnly> lectureDates = new();
+    private bool isLoading = true;
+    private bool isLecturesLoading;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!UserState.IsLoggedIn || UserState.Role != "faculty" || !UserState.UserId.HasValue)
+        {
+            NavManager.NavigateTo("/login/faculty");
+            return;
+        }
+
+        facultyId = UserState.UserId.Value;
+
+        try
+        {
+            allTerms = (await TermService.GetAllAsync())
+                .OrderByDescending(t => t.BeginYear)
+                .ThenByDescending(t => t.TermType)
+                .ToList();
+
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            filterFrom = today.AddDays(-5);
+            filterTo = today.AddDays(5);
+
+            if (allTerms.Any())
+            {
+                selectedTermId = allTerms.First().Id;
+                selectedTerm = await TermService.GetByIdAsync(selectedTermId);
+                await LoadLecturesAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"تعذر التحميل: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task OnTermChanged(ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value?.ToString(), out var id))
+            return;
+
+        selectedTermId = id;
+        errorMessage = null;
+        isLecturesLoading = true;
+        StateHasChanged();
+
+        try
+        {
+            selectedTerm = await TermService.GetByIdAsync(selectedTermId);
+            await LoadLecturesAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isLecturesLoading = false;
+        }
+    }
+
+    private async Task OnRangeChangedAsync()
+    {
+        errorMessage = null;
+        if (filterFrom is not null && filterTo is not null && filterTo >= filterFrom)
+            await LoadLecturesAsync();
+    }
+
+    private async Task LoadLecturesAsync()
+    {
+        if (selectedTerm?.SchedulePosted != true || filterFrom is null || filterTo is null || filterTo < filterFrom)
+        {
+            myLectures = new();
+            lectureDates = new();
+            return;
+        }
+
+        isLecturesLoading = true;
+        try
+        {
+            myLectures = await ScheduledLectureService.GetLecturesForFacultyInRangeAsync(
+                selectedTermId, facultyId, filterFrom.Value, filterTo.Value);
+            lectureDates = myLectures
+                .Select(l => l.OccurrenceDate)
+                .Distinct()
+                .OrderBy(d => d)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+            myLectures = new();
+            lectureDates = new();
+        }
+        finally
+        {
+            isLecturesLoading = false;
+        }
+    }
+
+    private static string LectureStatusDisplay(LectureStatus s) => s switch
+    {
+        LectureStatus.غير_محدد => "غير محدد",
+        LectureStatus.غير_منجزة => "غير منجزة",
+        LectureStatus.منجزة => "منجزة",
+        _ => s.ToString()
+    };
+
+    private void OpenLecture(int lectureId) => NavManager.NavigateTo($"/faculty/lectures/{lectureId}");
+
+    private void OnLectureCardKey(KeyboardEventArgs e, int lectureId)
+    {
+        if (e.Key is "Enter" or " ")
+            OpenLecture(lectureId);
+    }
+
+    private static string GetStatusBadgeClass(LectureStatus s) => s switch
+    {
+        LectureStatus.منجزة => "bg-success",
+        LectureStatus.غير_منجزة => "bg-danger",
+        _ => "bg-secondary"
+    };
+}

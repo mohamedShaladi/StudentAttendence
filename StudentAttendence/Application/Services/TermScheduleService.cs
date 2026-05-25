@@ -80,6 +80,7 @@ public class TermScheduleService : ITermScheduleService
 
         _db.TermGroupSchedules.Add(slot);
         await _db.SaveChangesAsync();
+        await InvalidateSchedulePostingAsync(termId);
 
         return (await _db.TermGroupSchedules
             .Include(s => s.Room)
@@ -93,11 +94,28 @@ public class TermScheduleService : ITermScheduleService
 
     public async Task RemoveScheduleSlotAsync(int scheduleId)
     {
-        var slot = await _db.TermGroupSchedules.FindAsync(scheduleId);
+        var slot = await _db.TermGroupSchedules
+            .Include(s => s.TermGroup)
+                .ThenInclude(tg => tg!.SubjectTerm)
+            .FirstOrDefaultAsync(s => s.Id == scheduleId);
+
         if (slot != null)
         {
+            var termId = slot.TermGroup!.SubjectTerm!.TermId;
             _db.TermGroupSchedules.Remove(slot);
             await _db.SaveChangesAsync();
+            await InvalidateSchedulePostingAsync(termId);
         }
+    }
+
+    private async Task InvalidateSchedulePostingAsync(int termId)
+    {
+        var term = await _db.Terms.FindAsync(termId);
+        if (term == null || !term.SchedulePosted)
+            return;
+
+        term.SchedulePosted = false;
+        term.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
     }
 }

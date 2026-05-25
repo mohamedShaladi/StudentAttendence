@@ -73,6 +73,33 @@ namespace StudentAttendence.Migrations
                     b.ToTable("FacultyMembers");
                 });
 
+            modelBuilder.Entity("StudentAttendence.Domain.Entities.LectureAttendance", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Attended")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("ScheduledLectureId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TermStudentSubjectGroupId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TermStudentSubjectGroupId");
+
+                    b.HasIndex("ScheduledLectureId", "TermStudentSubjectGroupId")
+                        .IsUnique();
+
+                    b.ToTable("LectureAttendances");
+                });
+
             modelBuilder.Entity("StudentAttendence.Domain.Entities.Manager", b =>
                 {
                     b.Property<int>("Id")
@@ -127,6 +154,48 @@ namespace StudentAttendence.Migrations
                         .IsUnique();
 
                     b.ToTable("Rooms");
+                });
+
+            modelBuilder.Entity("StudentAttendence.Domain.Entities.ScheduledLecture", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("OccurrenceDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("Qr")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("TermGroupScheduleId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TermId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Qr")
+                        .IsUnique();
+
+                    b.HasIndex("TermId");
+
+                    b.HasIndex("TermGroupScheduleId", "OccurrenceDate")
+                        .IsUnique();
+
+                    b.ToTable("ScheduledLectures");
                 });
 
             modelBuilder.Entity("StudentAttendence.Domain.Entities.Student", b =>
@@ -279,6 +348,9 @@ namespace StudentAttendence.Migrations
                     b.Property<int>("EndYear")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("SchedulePosted")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime?>("StartAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -288,9 +360,6 @@ namespace StudentAttendence.Migrations
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
-
-                    b.Property<bool>("SchedulePosted")
-                        .HasColumnType("boolean");
 
                     b.HasKey("Id");
 
@@ -360,40 +429,6 @@ namespace StudentAttendence.Migrations
                     b.ToTable("TermGroupSchedules");
                 });
 
-            modelBuilder.Entity("StudentAttendence.Domain.Entities.ScheduledLecture", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateOnly>("OccurrenceDate")
-                        .HasColumnType("date");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<int>("TermGroupScheduleId")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("TermId")
-                        .HasColumnType("integer");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("TermId");
-
-                    b.HasIndex("TermGroupScheduleId", "OccurrenceDate")
-                        .IsUnique();
-
-                    b.ToTable("ScheduledLectures");
-                });
-
             modelBuilder.Entity("StudentAttendence.Domain.Entities.TermStudent", b =>
                 {
                     b.Property<int>("Id")
@@ -440,6 +475,44 @@ namespace StudentAttendence.Migrations
                         .IsUnique();
 
                     b.ToTable("TermStudentSubjectGroups");
+                });
+
+            modelBuilder.Entity("StudentAttendence.Domain.Entities.LectureAttendance", b =>
+                {
+                    b.HasOne("StudentAttendence.Domain.Entities.ScheduledLecture", "ScheduledLecture")
+                        .WithMany("AttendanceRecords")
+                        .HasForeignKey("ScheduledLectureId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("StudentAttendence.Domain.Entities.TermStudentSubjectGroup", "TermStudentSubjectGroup")
+                        .WithMany()
+                        .HasForeignKey("TermStudentSubjectGroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ScheduledLecture");
+
+                    b.Navigation("TermStudentSubjectGroup");
+                });
+
+            modelBuilder.Entity("StudentAttendence.Domain.Entities.ScheduledLecture", b =>
+                {
+                    b.HasOne("StudentAttendence.Domain.Entities.TermGroupSchedule", "TermGroupSchedule")
+                        .WithMany()
+                        .HasForeignKey("TermGroupScheduleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("StudentAttendence.Domain.Entities.Term", "Term")
+                        .WithMany("ScheduledLectures")
+                        .HasForeignKey("TermId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Term");
+
+                    b.Navigation("TermGroupSchedule");
                 });
 
             modelBuilder.Entity("StudentAttendence.Domain.Entities.SubjectTerm", b =>
@@ -498,25 +571,6 @@ namespace StudentAttendence.Migrations
                     b.Navigation("TermGroup");
                 });
 
-            modelBuilder.Entity("StudentAttendence.Domain.Entities.ScheduledLecture", b =>
-                {
-                    b.HasOne("StudentAttendence.Domain.Entities.Term", "Term")
-                        .WithMany("ScheduledLectures")
-                        .HasForeignKey("TermId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("StudentAttendence.Domain.Entities.TermGroupSchedule", "TermGroupSchedule")
-                        .WithMany()
-                        .HasForeignKey("TermGroupScheduleId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Term");
-
-                    b.Navigation("TermGroupSchedule");
-                });
-
             modelBuilder.Entity("StudentAttendence.Domain.Entities.TermStudent", b =>
                 {
                     b.HasOne("StudentAttendence.Domain.Entities.Student", "Student")
@@ -553,6 +607,11 @@ namespace StudentAttendence.Migrations
                     b.Navigation("TermGroup");
 
                     b.Navigation("TermStudent");
+                });
+
+            modelBuilder.Entity("StudentAttendence.Domain.Entities.ScheduledLecture", b =>
+                {
+                    b.Navigation("AttendanceRecords");
                 });
 
             modelBuilder.Entity("StudentAttendence.Domain.Entities.Student", b =>

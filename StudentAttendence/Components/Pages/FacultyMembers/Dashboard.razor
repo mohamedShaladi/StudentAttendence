@@ -22,18 +22,15 @@ else if (faculty == null)
 }
 else
 {
-    <!-- Welcome Header -->
-    <div class="mt-4 mb-4 p-4 rounded-4"
-         style="background:linear-gradient(135deg,#0f4c75 0%,#1b6ca8 100%);color:white;">
-        <h2 class="mb-1 fw-bold">👨‍🏫 أهلاً بك، @faculty.FullName</h2>
-        <p class="mb-0 opacity-75">@faculty.Title — @faculty.Department</p>
+    <div class="faculty-page-hero mt-3 mt-md-4 mb-3">
+        <h2 class="fw-bold mb-1">👨‍🏫 أهلاً بك، @faculty.FullName</h2>
+        <p class="opacity-75 mb-0">@faculty.Title — @faculty.Department</p>
     </div>
 
-    <!-- Info Cards -->
-    <div class="row g-3 mb-4">
+    <div class="row g-2 g-md-3 mb-3 mb-md-4">
 
         <div class="col-12 col-md-6">
-            <div class="card border-0 shadow-sm h-100" style="border-left:5px solid #1b6ca8 !important;border-radius:12px;">
+            <div class="card faculty-info-card h-100" style="border-inline-start-color:#1b6ca8 !important;">
                 <div class="card-body">
                     <div class="d-flex align-items-center gap-3">
                         <div style="font-size:2.5rem;">🆔</div>
@@ -47,7 +44,7 @@ else
         </div>
 
         <div class="col-12 col-md-6">
-            <div class="card border-0 shadow-sm h-100" style="border-left:5px solid #0ea5e9 !important;border-radius:12px;">
+            <div class="card faculty-info-card h-100" style="border-inline-start-color:#0ea5e9 !important;">
                 <div class="card-body">
                     <div class="d-flex align-items-center gap-3">
                         <div style="font-size:2.5rem;">🏛️</div>
@@ -63,8 +60,8 @@ else
     </div>
 
     <!-- Personal Info -->
-    <div class="card border-0 shadow-sm" style="border-radius:12px;">
-        <div class="card-header fw-bold" style="background:#f0f6fb;border-radius:12px 12px 0 0;">
+    <div class="card faculty-filters-card">
+        <div class="card-header fw-bold py-2" style="background:#f0f6fb;">
             👤 البيانات الشخصية
         </div>
         <div class="card-body">

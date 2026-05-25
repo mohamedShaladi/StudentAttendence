@@ -9,6 +9,7 @@
 @inject IFacultyMemberService FacultyMemberService
 @inject ISubjectTermService SubjectTermService
 @inject ITermScheduleService TermScheduleService
+@inject IScheduledLectureService ScheduledLectureService
 @inject IRoomService RoomService
 @inject NavigationManager Navigation
 
@@ -297,10 +298,37 @@
                             }
                             else
                             {
-                                <div class="d-flex justify-content-between align-items-center mb-3">
-                                    <h5 class="mb-0">الجدول الدراسي</h5>
-                                    <button class="btn btn-primary" @onclick="OpenAddScheduleModal">إضافة فترة</button>
+                                <div class="schedule-toolbar card mb-3 border-0 shadow-sm bg-light">
+                                    <div class="card-body py-2 px-3">
+                                        <div class="d-flex flex-wrap align-items-center gap-2">
+                                            <h5 class="mb-0 ms-2">الجدول الدراسي</h5>
+                                            <span class="flex-grow-1"></span>
+                                            @if (selectedTerm!.SchedulePosted)
+                                            {
+                                                <span class="badge bg-success">اعتماد الجدول: معتمد</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-warning text-dark">اعتماد الجدول: غير معتمد</span>
+                                            }
+                                            <label class="form-label mb-0 small text-muted text-nowrap">من تاريخ</label>
+                                            <InputDate TValue="DateOnly?" @bind-Value="scheduleApproveFromDate" class="form-control form-control-sm" style="width: 10.5rem;" />
+                                            <button type="button" class="btn btn-success btn-sm" @onclick="ApproveScheduleAsync" disabled="@(isApprovingSchedule || isScheduleLoading)" title="من التاريخ المحدد حتى نهاية الفصل">
+                                                @if (isApprovingSchedule)
+                                                {
+                                                    <span class="spinner-border spinner-border-sm me-1"></span>
+                                                }
+                                                اعتماد الجدول
+                                            </button>
+                                            <button type="button" class="btn btn-primary btn-sm" @onclick="OpenAddScheduleModal">إضافة فترة</button>
+                                        </div>
+                                    </div>
                                 </div>
+
+                                @if (!string.IsNullOrEmpty(scheduleApprovalMessage))
+                                {
+                                    <div class="alert @(scheduleApprovalIsError ? "alert-danger" : "alert-info") py-2 px-3 small mb-3" role="alert">@scheduleApprovalMessage</div>
+                                }
 
                                 @if (!string.IsNullOrEmpty(scheduleErrorMessage))
                                 {
@@ -925,6 +953,10 @@
     private bool isScheduleLoading = false;
     private List<TermGroupSchedule>? schedules;
     private string? scheduleErrorMessage;
+    private DateOnly? scheduleApproveFromDate;
+    private bool isApprovingSchedule;
+    private string? scheduleApprovalMessage;
+    private bool scheduleApprovalIsError;
     private List<Room> allRooms = new();
     
     private bool showAddScheduleModal = false;
@@ -1606,6 +1638,10 @@
         scheduleErrorMessage = null;
         try
         {
+            selectedTerm = await TermService.GetByIdAsync(selectedTermId.Value);
+            if (selectedTerm?.StartAt is not null)
+                scheduleApproveFromDate = DateOnly.FromDateTime(selectedTerm.StartAt.Value.ToUniversalTime());
+
             schedules = await TermScheduleService.GetTermScheduleAsync(selectedTermId.Value);
             
             if (allRooms.Count == 0)
@@ -1618,6 +1654,39 @@
         finally
         {
             isScheduleLoading = false;
+        }
+    }
+
+    private async Task ApproveScheduleAsync()
+    {
+        if (selectedTermId == null) return;
+        if (!scheduleApproveFromDate.HasValue)
+        {
+            scheduleApprovalMessage = "حدد تاريخ بداية الاعتماد.";
+            scheduleApprovalIsError = true;
+            return;
+        }
+
+        isApprovingSchedule = true;
+        scheduleApprovalMessage = null;
+        scheduleApprovalIsError = false;
+        try
+        {
+            var result = await ScheduledLectureService.ApproveScheduleForTermAsync(
+                selectedTermId.Value, scheduleApproveFromDate.Value);
+            selectedTerm = await TermService.GetByIdAsync(selectedTermId.Value);
+            scheduleApprovalMessage = result.Message;
+            scheduleApprovalIsError = false;
+            successMessage = "تم اعتماد الجدول الدراسي.";
+        }
+        catch (Exception ex)
+        {
+            scheduleApprovalMessage = ex.Message;
+            scheduleApprovalIsError = true;
+        }
+        finally
+        {
+            isApprovingSchedule = false;
         }
     }
 
@@ -1671,6 +1740,8 @@
             await TermScheduleService.AddScheduleSlotAsync(newSchedule);
             showAddScheduleModal = false;
             await LoadScheduleForSelectedTerm();
+            scheduleApprovalMessage = "تم تعديل الجدول. حالة الاعتماد: غير معتمد — يلزم اعتماد الجدول من جديد.";
+            scheduleApprovalIsError = false;
         }
         catch (InvalidOperationException ex)
         {
@@ -1708,6 +1779,8 @@
                 showDeleteScheduleModal = false;
                 scheduleToDelete = null;
                 await LoadScheduleForSelectedTerm();
+                scheduleApprovalMessage = "تم تعديل الجدول. حالة الاعتماد: غير معتمد — يلزم اعتماد الجدول من جديد.";
+                scheduleApprovalIsError = false;
             }
             catch (Exception ex)
             {

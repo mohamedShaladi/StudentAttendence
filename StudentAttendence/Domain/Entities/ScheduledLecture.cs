@@ -20,5 +20,9 @@ public class ScheduledLecture
 
     public LectureStatus Status { get; set; } = LectureStatus.غير_محدد;
 
+    public Guid Qr { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    public ICollection<LectureAttendance> AttendanceRecords { get; set; } = new List<LectureAttendance>();
 }

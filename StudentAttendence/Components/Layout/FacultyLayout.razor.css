@@ -98,3 +98,263 @@ main {
         left: 0.75rem;
         top: 0.5rem;
     }
+
+/* ── Faculty portal pages (mobile-first) ── */
+.faculty-portal {
+    max-width: 100%;
+    overflow-x: hidden;
+}
+
+.faculty-portal .faculty-page-hero {
+    border-radius: 14px;
+    padding: 1rem 1.1rem;
+    background: linear-gradient(135deg, #0f4c75 0%, #1b6ca8 100%);
+    color: #fff;
+}
+
+.faculty-portal .faculty-page-hero h2 {
+    font-size: 1.25rem;
+    margin-bottom: 0.25rem;
+}
+
+.faculty-portal .faculty-page-hero p {
+    font-size: 0.85rem;
+    margin-bottom: 0;
+}
+
+.faculty-portal .faculty-filters-card {
+    border-radius: 12px;
+    border: 0;
+    box-shadow: 0 1px 6px rgba(15, 76, 117, 0.1);
+}
+
+.faculty-portal .faculty-filters-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: flex-end;
+}
+
+.faculty-portal .faculty-filters-toolbar .filter-term {
+    flex: 1 1 100%;
+    min-width: 0;
+}
+
+.faculty-portal .faculty-filters-toolbar .filter-date {
+    flex: 1 1 calc(50% - 0.25rem);
+    min-width: 0;
+}
+
+.faculty-portal .faculty-filters-toolbar .filter-badge {
+    flex: 1 1 100%;
+}
+
+@media (min-width: 576px) {
+    .faculty-portal .faculty-filters-toolbar .filter-term {
+        flex: 1 1 45%;
+    }
+
+    .faculty-portal .faculty-filters-toolbar .filter-date {
+        flex: 1 1 calc(27% - 0.25rem);
+    }
+
+    .faculty-portal .faculty-filters-toolbar .filter-badge {
+        flex: 0 0 auto;
+        margin-inline-start: auto;
+    }
+}
+
+/* Schedule grid (matches term schedule table) */
+.faculty-portal .faculty-schedule-grid-wrap {
+    -webkit-overflow-scrolling: touch;
+    overflow-x: auto;
+    margin-bottom: 0.5rem;
+    border-radius: 8px;
+    box-shadow: inset -8px 0 10px -8px rgba(15, 76, 117, 0.12);
+}
+
+.faculty-portal .faculty-schedule-grid {
+    min-width: 360px;
+    margin-bottom: 0;
+    font-size: 0.7rem;
+}
+
+.faculty-portal .faculty-schedule-grid th,
+.faculty-portal .faculty-schedule-grid td {
+    vertical-align: top;
+    padding: 0.25rem !important;
+}
+
+.faculty-portal .faculty-schedule-grid thead th {
+    font-size: 0.68rem;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+
+.faculty-portal .faculty-schedule-grid thead th small {
+    font-size: 0.62rem;
+}
+
+.faculty-portal .faculty-schedule-grid .faculty-grid-day-col {
+    min-width: 64px;
+    max-width: 72px;
+    position: sticky;
+    right: 0;
+    z-index: 2;
+    font-size: 0.68rem;
+    line-height: 1.2;
+    box-shadow: -4px 0 6px rgba(0, 0, 0, 0.06);
+}
+
+.faculty-portal .faculty-schedule-grid .faculty-grid-day-col small {
+    font-size: 0.6rem;
+}
+
+.faculty-portal .faculty-schedule-grid .faculty-grid-period-col {
+    min-width: 96px;
+    max-width: 110px;
+}
+
+.faculty-portal .faculty-schedule-grid .faculty-grid-cell {
+    text-align: start;
+    padding: 0.2rem !important;
+}
+
+.faculty-portal .faculty-grid-slot-card {
+    font-size: 0.65rem;
+    line-height: 1.25;
+    margin-bottom: 0.25rem !important;
+    cursor: pointer;
+    transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.faculty-portal a.faculty-grid-slot-card:hover {
+    box-shadow: 0 2px 8px rgba(27, 108, 168, 0.25) !important;
+    transform: translateY(-1px);
+}
+
+.faculty-portal .faculty-grid-slot-card:last-child {
+    margin-bottom: 0 !important;
+}
+
+.faculty-portal .faculty-grid-slot-card .card-body {
+    padding: 0.28rem 0.32rem !important;
+}
+
+.faculty-portal .faculty-grid-slot-card .fw-bold {
+    font-size: 0.68rem;
+}
+
+.faculty-portal .faculty-grid-slot-card .text-success {
+    font-size: 0.64rem;
+}
+
+.faculty-portal .faculty-grid-slot-card .text-muted {
+    font-size: 0.6rem;
+    margin-top: 0.15rem !important;
+}
+
+.faculty-portal .faculty-grid-slot-card .badge {
+    font-size: 0.58rem;
+    padding: 0.12em 0.35em;
+    font-weight: 600;
+}
+
+.faculty-portal .faculty-grid-slot-card .border-top {
+    margin-top: 0.2rem !important;
+    padding-top: 0.2rem !important;
+}
+
+.faculty-portal .faculty-schedule-grid tr.faculty-row-friday {
+    --bs-table-bg: transparent;
+    background-color: #fff3cd !important;
+}
+
+.faculty-portal .faculty-schedule-grid .faculty-date-friday {
+    background-color: #ffe69c !important;
+}
+
+.faculty-portal .faculty-schedule-grid .faculty-period-friday {
+    background-color: rgba(255, 243, 205, 0.65);
+}
+
+@media (max-width: 575.98px) {
+    .faculty-portal .faculty-schedule-grid {
+        min-width: 280px;
+        font-size: 0.62rem;
+    }
+
+    .faculty-portal .faculty-schedule-grid thead th {
+        font-size: 0.6rem;
+        padding: 0.2rem 0.15rem !important;
+    }
+
+    .faculty-portal .faculty-schedule-grid thead th small {
+        font-size: 0.55rem;
+        display: block;
+    }
+
+    .faculty-portal .faculty-schedule-grid .faculty-grid-day-col {
+        min-width: 52px;
+        max-width: 58px;
+        font-size: 0.6rem;
+    }
+
+    .faculty-portal .faculty-schedule-grid .faculty-grid-day-col small {
+        font-size: 0.55rem;
+    }
+
+    .faculty-portal .faculty-schedule-grid .faculty-grid-period-col {
+        min-width: 78px;
+        max-width: 88px;
+    }
+
+    .faculty-portal .faculty-grid-slot-card {
+        font-size: 0.58rem;
+    }
+
+    .faculty-portal .faculty-grid-slot-card .card-body {
+        padding: 0.22rem 0.26rem !important;
+    }
+
+    .faculty-portal .faculty-grid-slot-card .fw-bold {
+        font-size: 0.6rem;
+    }
+
+    .faculty-portal .faculty-page-hero h2 {
+        font-size: 1.1rem;
+    }
+
+    .faculty-portal .faculty-filters-card .form-label {
+        font-size: 0.7rem;
+        margin-bottom: 0.15rem;
+    }
+
+    .faculty-portal .faculty-filters-card .form-select,
+    .faculty-portal .faculty-filters-card .form-control {
+        font-size: 0.8rem;
+        padding: 0.3rem 0.45rem;
+    }
+}
+
+.faculty-portal .faculty-info-card {
+    border-radius: 12px;
+    border: 0;
+    box-shadow: 0 1px 6px rgba(15, 76, 117, 0.1);
+    border-inline-start: 5px solid #1b6ca8 !important;
+}
+
+@media (max-width: 640.98px) {
+    .faculty-portal .top-row ::deep .navbar-brand {
+        font-size: 0.85rem;
+        max-width: 70vw;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .faculty-portal .faculty-page-hero {
+        margin-top: 0.75rem !important;
+    }
+}

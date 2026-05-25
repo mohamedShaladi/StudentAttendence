@@ -1,0 +1,171 @@
+@page "/lectures/{LectureId:int}"
+@rendermode InteractiveServer
+@using StudentAttendence.Application.Services
+@using StudentAttendence.Domain.Enums
+@inject IScheduledLectureService ScheduledLectureService
+@inject NavigationManager NavManager
+
+<PageTitle>تفاصيل المحاضرة</PageTitle>
+
+<div class="container-fluid py-3" dir="rtl">
+    @if (isLoading)
+    {
+        <div class="text-center my-5">
+            <div class="spinner-border" role="status"></div>
+        </div>
+    }
+    else if (detail == null)
+    {
+        <div class="alert alert-danger">
+            @(string.IsNullOrEmpty(statusMessage) ? "تعذر تحميل المحاضرة." : statusMessage)
+        </div>
+        <a href="/lectures" class="btn btn-outline-primary btn-sm">العودة إلى المحاضرات</a>
+    }
+    else
+    {
+        <div class="mb-2">
+            <a href="/lectures" class="btn btn-link btn-sm text-decoration-none p-0">← المحاضرات</a>
+        </div>
+
+        @if (!string.IsNullOrEmpty(statusMessage))
+        {
+            <div class="alert @(isError ? "alert-danger" : "alert-success") alert-dismissible fade show py-2 small" role="alert">
+                @statusMessage
+                <button type="button" class="btn-close" @onclick="() => statusMessage = null"></button>
+            </div>
+        }
+
+        <div class="mb-3">
+            <label class="form-label small text-muted">حالة المحاضرة</label>
+            <select class="form-select form-select-sm" style="max-width:220px;" value="@((int)detail.Status)" @onchange="OnStatusChanged">
+                @foreach (var st in Enum.GetValues<LectureStatus>())
+                {
+                    <option value="@((int)st)">@LectureStatusDisplay(st)</option>
+                }
+            </select>
+        </div>
+
+        <LectureDetailView Detail="detail"
+                           IsSaving="isSaving"
+                           OnMarkCompleted="MarkCompletedAsync"
+                           OnAttendanceChanged="OnAttendanceChangedAsync" />
+    }
+</div>
+
+@code {
+    [Parameter] public int LectureId { get; set; }
+
+    private FacultyLectureDetailDto? detail;
+    private bool isLoading = true;
+    private bool isSaving;
+    private string? statusMessage;
+    private bool isError;
+    private int _loadedForLectureId;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (LectureId <= 0)
+        {
+            isLoading = false;
+            detail = null;
+            statusMessage = "معرّف المحاضرة غير صالح.";
+            isError = true;
+            return;
+        }
+
+        if (LectureId != _loadedForLectureId)
+        {
+            _loadedForLectureId = LectureId;
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        isLoading = true;
+        statusMessage = null;
+        try
+        {
+            detail = await ScheduledLectureService.GetLectureDetailAsync(LectureId);
+        }
+        catch (Exception ex)
+        {
+            detail = null;
+            statusMessage = ex.Message;
+            isError = true;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task OnStatusChanged(ChangeEventArgs e)
+    {
+        if (detail == null || !int.TryParse(e.Value?.ToString(), out var v) || !Enum.IsDefined(typeof(LectureStatus), v))
+            return;
+
+        try
+        {
+            await ScheduledLectureService.UpdateLectureStatusAsync(LectureId, (LectureStatus)v);
+            detail.Status = (LectureStatus)v;
+            statusMessage = "تم تحديث حالة المحاضرة.";
+            isError = false;
+        }
+        catch (Exception ex)
+        {
+            statusMessage = ex.Message;
+            isError = true;
+        }
+    }
+
+    private async Task MarkCompletedAsync()
+    {
+        isSaving = true;
+        statusMessage = null;
+        try
+        {
+            await ScheduledLectureService.MarkLectureAsCompletedAsync(LectureId);
+            await LoadAsync();
+            statusMessage = "تم تعيين المحاضرة كمنجزة وإنشاء قائمة الحضور.";
+            isError = false;
+        }
+        catch (Exception ex)
+        {
+            statusMessage = ex.Message;
+            isError = true;
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task OnAttendanceChangedAsync((int AttendanceId, ChangeEventArgs Args) args)
+    {
+        if (args.Args.Value is not bool attended)
+            return;
+
+        try
+        {
+            await ScheduledLectureService.SetLectureAttendanceAsync(args.AttendanceId, attended);
+            var row = detail?.Attendance.FirstOrDefault(a => a.Id == args.AttendanceId);
+            if (row != null)
+                row.Attended = attended;
+        }
+        catch (Exception ex)
+        {
+            statusMessage = ex.Message;
+            isError = true;
+            await LoadAsync();
+        }
+    }
+
+    private static string LectureStatusDisplay(LectureStatus s) => s switch
+    {
+        LectureStatus.غير_محدد => "غير محدد",
+        LectureStatus.غير_منجزة => "غير منجزة",
+        LectureStatus.منجزة => "منجزة",
+        _ => s.ToString()
+    };
+}

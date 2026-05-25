@@ -3,6 +3,7 @@
 @using System.Globalization
 @inject ITermService TermService
 @inject IScheduledLectureService ScheduledLectureService
+@inject NavigationManager NavManager
 
 <PageTitle>المحاضرات</PageTitle>
 
@@ -33,12 +34,9 @@
                 <label class="form-label">من تاريخ</label>
                 <InputDate TValue="DateOnly?" @bind-Value="filterFrom" class="form-control" @bind-Value:after="OnRangeChangedAsync" />
             </div>
-            <div class="col-12 col-md-3">
+            <div class="col-12 col-md-4">
                 <label class="form-label">إلى تاريخ</label>
                 <InputDate TValue="DateOnly?" @bind-Value="filterTo" class="form-control" @bind-Value:after="OnRangeChangedAsync" />
-            </div>
-            <div class="col-12 col-md-2">
-                <button type="button" class="btn btn-outline-primary w-100" @onclick="LoadGridAsync" disabled="@(selectedTermId is null || isLoading)">تحديث العرض</button>
             </div>
         </div>
     </div>
@@ -48,18 +46,12 @@
         <div class="mb-3 d-flex flex-wrap gap-2 align-items-center">
             @if (selectedTerm.SchedulePosted)
             {
-                <span class="badge bg-success">تم نشر الجدول</span>
+                <span class="badge bg-success">حالة اعتماد الجدول: معتمد</span>
             }
             else
             {
-                <span class="badge bg-warning text-dark">لم يُنشر الجدول بعد</span>
-                <button type="button" class="btn btn-primary btn-sm" @onclick="PostScheduleAsync" disabled="@(isPosting || isLoading)">
-                    @if (isPosting)
-                    {
-                        <span class="spinner-border spinner-border-sm me-1"></span>
-                    }
-                    نشر الجدول وإنشاء المحاضرات
-                </button>
+                <span class="badge bg-warning text-dark">حالة اعتماد الجدول: غير معتمد</span>
+                <span class="text-muted small">اعتماد الجدول من تبويب «الجدول الدراسي» في صفحة الفصول الدراسية.</span>
             }
         </div>
     }
@@ -81,6 +73,10 @@
     else if (filterTo < filterFrom)
     {
         <div class="alert alert-danger">تاريخ «إلى» يجب أن يكون بعد أو يساوي «من».</div>
+    }
+    else if (selectedTerm?.SchedulePosted != true)
+    {
+        <div class="alert alert-warning">الجدول غير معتمد لهذا الفصل. لا تظهر المحاضرات حتى يتم الاعتماد من تبويب الجدول الدراسي في الفصول الدراسية.</div>
     }
     else
     {
@@ -121,7 +117,8 @@
                                         var sch = lec.TermGroupSchedule!;
                                         var tg = sch.TermGroup!;
                                         var subj = tg.SubjectTerm!.Subject!;
-                                        <div class="card mb-1 border-primary shadow-sm">
+                                        <div role="button" tabindex="0" class="card mb-1 border-primary shadow-sm lecture-card-clickable"
+                                             @onclick="() => OpenLecture(lec.Id)" @onkeydown="e => OnLectureCardKey(e, lec.Id)">
                                             <div class="card-body p-1" style="font-size: 0.75rem;">
                                                 <div class="flex-grow-1" style="min-width:0;">
                                                     <span class="fw-bold text-primary" style="word-break:break-word;">@subj.Name</span>
@@ -138,7 +135,7 @@
                                                 {
                                                     <div class="text-muted fst-italic mt-1">- بدون قاعة -</div>
                                                 }
-                                                <div class="mt-1 pt-1 border-top border-light">
+                                                <div class="mt-1 pt-1 border-top border-light" @onclick:stopPropagation="true">
                                                     <label class="form-label small mb-0 text-muted">الحالة</label>
                                                     <select class="form-select form-select-sm" value="@((int)lec.Status)" @onchange="e => OnLectureStatusChanged(lec.Id, e)">
                                                         @foreach (var st in Enum.GetValues<LectureStatus>())
@@ -147,6 +144,7 @@
                                                         }
                                                     </select>
                                                 </div>
+                                                <div class="mt-1 small text-primary" style="cursor:pointer;">عرض التفاصيل ←</div>
                                             </div>
                                         </div>
                                     }
@@ -168,6 +166,12 @@
             .lecture-period-friday {
                 background-color: rgba(255, 243, 205, 0.65);
             }
+            .lecture-card-clickable {
+                cursor: pointer;
+            }
+            .lecture-card-clickable:hover {
+                box-shadow: 0 2px 8px rgba(13, 110, 253, 0.25) !important;
+            }
         </style>
     }
 </div>
@@ -181,7 +185,6 @@
     private DateOnly? filterTo;
     private List<ScheduledLecture> lecturesForGrid = new();
     private bool isLoading;
-    private bool isPosting;
     private string? statusMessage;
     private bool isErrorMessage;
 
@@ -287,28 +290,12 @@
         }
     }
 
-    private async Task PostScheduleAsync()
+    private void OpenLecture(int lectureId) => NavManager.NavigateTo($"/lectures/{lectureId}");
+
+    private void OnLectureCardKey(KeyboardEventArgs e, int lectureId)
     {
-        if (selectedTermId is null) return;
-        isPosting = true;
-        statusMessage = null;
-        isErrorMessage = false;
-        try
-        {
-            await ScheduledLectureService.PostScheduleForTermAsync(selectedTermId.Value);
-            selectedTerm = await TermService.GetByIdAsync(selectedTermId.Value);
-            statusMessage = "تم نشر الجدول وإنشاء المحاضرات بنجاح.";
-            await LoadGridAsync();
-        }
-        catch (Exception ex)
-        {
-            statusMessage = ex.Message;
-            isErrorMessage = true;
-        }
-        finally
-        {
-            isPosting = false;
-        }
+        if (e.Key is "Enter" or " ")
+            OpenLecture(lectureId);
     }
 
     private async Task OnLectureStatusChanged(int lectureId, ChangeEventArgs e)
