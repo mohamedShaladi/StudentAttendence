@@ -30,6 +30,7 @@ builder.Services.AddScoped<ISubjectTermService, SubjectTermService>();
 builder.Services.AddScoped<IRoomService, RoomService>();
 builder.Services.AddScoped<ITermScheduleService, TermScheduleService>();
 builder.Services.AddScoped<IScheduledLectureService, ScheduledLectureService>();
+builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<CurrentUserState>();
 
 var app = builder.Build();
@@ -106,5 +107,27 @@ app.UseAntiforgery();
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
+
+if (app.Environment.IsDevelopment())
+{
+    var lanIps = System.Net.Dns.GetHostAddresses(System.Net.Dns.GetHostName())
+        .Where(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork
+            && !System.Net.IPAddress.IsLoopback(a)
+            && !a.ToString().StartsWith("169.254."))
+        .Select(a => a.ToString())
+        .Distinct()
+        .ToList();
+
+    var startupLogger = app.Services.GetRequiredService<ILogger<Program>>();
+    startupLogger.LogInformation("=== Access from your phone (same Wi-Fi) ===");
+    foreach (var ip in lanIps)
+    {
+        startupLogger.LogInformation("  https://{Ip}:7146  (recommended — QR camera)", ip);
+        startupLogger.LogInformation("  http://{Ip}:5210", ip);
+    }
+    if (lanIps.Count == 0)
+        startupLogger.LogInformation("  (could not detect LAN IP — check ipconfig)");
+    startupLogger.LogInformation("============================================");
+}
 
 app.Run();

@@ -1,0 +1,187 @@
+@page "/student/scan"
+@layout StudentLayout
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+@inject CurrentUserState UserState
+@inject IScheduledLectureService ScheduledLectureService
+@inject NavigationManager NavManager
+@inject IJSRuntime JS
+
+<PageTitle>مسح الحضور</PageTitle>
+
+<div class="mt-4 mb-3">
+    <h2 class="fw-bold mb-1" style="color:#0b3d91;">📷 مسح رمز QR للحضور</h2>
+    <p class="text-muted small mb-0">وجّه الكاميرا نحو رمز QR الذي يعرضه الأستاذ في المحاضرة.</p>
+</div>
+
+@if (!string.IsNullOrEmpty(statusMessage))
+{
+    <div class="alert @(isError ? "alert-danger" : (alreadyAttended ? "alert-warning" : "alert-success")) py-2 small">
+        @statusMessage
+        @if (!string.IsNullOrEmpty(scannedSubject))
+        {
+            <div class="mt-1 fw-semibold">@scannedSubject</div>
+        }
+    </div>
+}
+
+<div class="card border-0 shadow-sm mb-3" style="border-radius:12px; overflow:hidden;">
+    <div class="card-body p-0">
+        <div id="qr-reader" style="width:100%; min-height:280px; background:#111;"></div>
+    </div>
+</div>
+
+<div class="d-flex flex-wrap gap-2">
+    @if (isProcessing)
+    {
+        <button type="button" class="btn btn-primary btn-sm" disabled>
+            <span class="spinner-border spinner-border-sm me-1"></span>
+            جاري التسجيل...
+        </button>
+    }
+    else
+    {
+        <button type="button" class="btn btn-outline-primary btn-sm" @onclick="RestartScannerAsync">
+            إعادة تشغيل الكاميرا
+        </button>
+    }
+    <a href="/student" class="btn btn-outline-secondary btn-sm">العودة للرئيسية</a>
+</div>
+
+@if (!cameraStarted && string.IsNullOrEmpty(statusMessage))
+{
+    <div class="text-center my-4">
+        <div class="spinner-border text-success" role="status"></div>
+        <p class="text-muted small mt-2">جاري تشغيل الكاميرا...</p>
+    </div>
+}
+
+@code {
+    private IJSObjectReference? _module;
+    private DotNetObjectReference<ScanAttendance>? _dotNetRef;
+    private bool cameraStarted;
+    private bool isProcessing;
+    private bool isError;
+    private bool alreadyAttended;
+    private string? statusMessage;
+    private string? scannedSubject;
+    private int studentId;
+    private bool _scannerStarted;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _scannerStarted)
+            return;
+
+        if (!UserState.IsLoggedIn || UserState.Role != "student" || !UserState.UserId.HasValue)
+        {
+            NavManager.NavigateTo("/login/student");
+            return;
+        }
+
+        studentId = UserState.UserId.Value;
+        _scannerStarted = true;
+
+        try
+        {
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/qrScanner.js");
+            _dotNetRef = DotNetObjectReference.Create(this);
+            await _module.InvokeVoidAsync("start", "qr-reader", _dotNetRef);
+            cameraStarted = true;
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            isError = true;
+            statusMessage = $"تعذر تشغيل الكاميرا: {ex.Message}";
+            StateHasChanged();
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnQrScanned(string payload)
+    {
+        if (isProcessing || string.IsNullOrWhiteSpace(payload))
+            return;
+
+        isProcessing = true;
+        isError = false;
+        alreadyAttended = false;
+        statusMessage = null;
+        scannedSubject = null;
+        await InvokeAsync(StateHasChanged);
+
+        if (_module != null)
+            await _module.InvokeVoidAsync("stop");
+
+        try
+        {
+            var result = await ScheduledLectureService.RecordAttendanceByQrAsync(studentId, payload.Trim());
+            isError = !result.Success && !result.AlreadyAttended;
+            alreadyAttended = result.AlreadyAttended;
+            statusMessage = result.Message;
+            scannedSubject = result.SubjectName;
+        }
+        catch (Exception ex)
+        {
+            isError = true;
+            statusMessage = ex.Message;
+        }
+        finally
+        {
+            isProcessing = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    [JSInvokable]
+    public Task OnScannerError(string message)
+    {
+        isError = true;
+        statusMessage = message;
+        cameraStarted = false;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private async Task RestartScannerAsync()
+    {
+        if (_module == null || _dotNetRef == null)
+            return;
+
+        isError = false;
+        alreadyAttended = false;
+        statusMessage = null;
+        scannedSubject = null;
+        cameraStarted = false;
+        StateHasChanged();
+
+        try
+        {
+            await _module.InvokeVoidAsync("restart", "qr-reader", _dotNetRef);
+            cameraStarted = true;
+        }
+        catch (Exception ex)
+        {
+            isError = true;
+            statusMessage = $"تعذر تشغيل الكاميرا: {ex.Message}";
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_module != null)
+        {
+            try
+            {
+                await _module.InvokeVoidAsync("stop");
+                await _module.DisposeAsync();
+            }
+            catch
+            {
+                // ignore disposal errors
+            }
+        }
+
+        _dotNetRef?.Dispose();
+    }
+}

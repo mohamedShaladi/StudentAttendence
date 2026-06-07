@@ -56,10 +56,12 @@
                     </tr>
                 </thead>
                 <tbody>
+                    @{ var rowNumber = 0; }
                     @foreach (var student in students)
                     {
+                        rowNumber++;
                         <tr>
-                            <td>@student.Id</td>
+                            <td>@rowNumber</td>
                             <td>@student.StudentNumber</td>
                             <td>@student.FullName</td>
                             <td>@student.Email</td>

@@ -47,10 +47,12 @@
                     </tr>
                 </thead>
                 <tbody>
+                    @{ var rowNumber = 0; }
                     @foreach (var room in rooms)
                     {
+                        rowNumber++;
                         <tr>
-                            <td>@room.Id</td>
+                            <td>@rowNumber</td>
                             <td>@room.Name</td>
                             <td>@room.Capacity</td>
                             <td>@room.Description</td>

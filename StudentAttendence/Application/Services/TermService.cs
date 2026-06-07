@@ -10,11 +10,16 @@ public class TermService : ITermService
 {
     private readonly IRepository<Term> _repository;
     private readonly ApplicationDbContext _db;
+    private readonly IScheduledLectureService _scheduledLectureService;
 
-    public TermService(IRepository<Term> repository, ApplicationDbContext db)
+    public TermService(
+        IRepository<Term> repository,
+        ApplicationDbContext db,
+        IScheduledLectureService scheduledLectureService)
     {
         _repository = repository;
         _db = db;
+        _scheduledLectureService = scheduledLectureService;
     }
 
     public async Task<IEnumerable<Term>> GetAllAsync()
@@ -146,20 +151,35 @@ public class TermService : ITermService
 
         if (existing.Count > 0)
         {
+            var existingEnrollmentIds = existing.Select(e => e.Id).ToList();
+            var attendanceToRemove = await _db.LectureAttendances
+                .Where(a => existingEnrollmentIds.Contains(a.TermStudentSubjectGroupId))
+                .ToListAsync();
+            if (attendanceToRemove.Count > 0)
+                _db.LectureAttendances.RemoveRange(attendanceToRemove);
+
             _db.TermStudentSubjectGroups.RemoveRange(existing);
         }
 
-        // Add new assignment if a group was selected
+        TermStudentSubjectGroup? newEnrollment = null;
         if (termGroupId.HasValue && subjectTermGroupIds.Contains(termGroupId.Value))
         {
-            _db.TermStudentSubjectGroups.Add(new TermStudentSubjectGroup
+            newEnrollment = new TermStudentSubjectGroup
             {
                 TermStudentId = termStudentId,
                 TermGroupId = termGroupId.Value
-            });
+            };
+            _db.TermStudentSubjectGroups.Add(newEnrollment);
         }
 
         await _db.SaveChangesAsync();
+
+        if (newEnrollment != null)
+        {
+            await _scheduledLectureService.EnsureAttendanceForEnrollmentAsync(
+                newEnrollment.Id,
+                newEnrollment.TermGroupId);
+        }
     }
 
     // ─── Helpers ─────────────────────────────────────────────────────────────────

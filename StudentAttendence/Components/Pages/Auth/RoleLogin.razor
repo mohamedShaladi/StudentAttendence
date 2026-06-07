@@ -1,5 +1,6 @@
 @page "/login/{Role}"
 @layout LandingLayout
+@rendermode InteractiveServer
 @inject NavigationManager NavManager
 @inject StudentAttendence.Infrastructure.Data.ApplicationDbContext DbContext
 @inject StudentAttendence.Application.Services.CurrentUserState UserState
@@ -47,6 +48,13 @@
                         <input type="password" class="form-control" @bind="Password" />
                     </div>
                     <button class="btn btn-primary w-100" @onclick="Login">دخول</button>
+
+                    @if (ShowLoginQrButton)
+                    {
+                        <button type="button" class="btn btn-outline-success w-100 mt-2" @onclick="OpenLoginQrModal">
+                            📱 QR — الدخول من الهاتف
+                        </button>
+                    }
                 }
 
                 <div class="mt-3 text-center">
@@ -56,6 +64,42 @@
         </div>
     </div>
 </div>
+
+@if (showLoginQrModal)
+{
+    <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">QR — تسجيل دخول @RoleTitle</h5>
+                    <button type="button" class="btn-close" @onclick="CloseLoginQrModal"></button>
+                </div>
+                <div class="modal-body text-center">
+                    @if (!string.IsNullOrEmpty(loginQrImageBase64))
+                    {
+                        <img src="@($"data:image/png;base64,{loginQrImageBase64}")" alt="QR login" class="img-fluid mb-2" style="max-width:220px;" />
+                        <p class="small text-muted mb-1">امسح الرمز بهاتفك (نفس شبكة Wi‑Fi)</p>
+                        <p class="small mb-0" dir="ltr" style="word-break:break-all;">@loginQrUrl</p>
+                        @if (loginQrAlternateIps.Count > 0)
+                        {
+                            <p class="small text-muted mt-2 mb-0">
+                                إذا لم يعمل، جرّب:
+                                @foreach (var ip in loginQrAlternateIps)
+                                {
+                                    <span class="d-block" dir="ltr">@BuildLoginUrl(ip)</span>
+                                }
+                            </p>
+                        }
+                    }
+                    else
+                    {
+                        <div class="spinner-border spinner-border-sm text-primary"></div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
 
 @code {
     [Parameter]
@@ -109,6 +153,32 @@
     private string NewPassword         { get; set; } = string.Empty;
     private string ConfirmNewPassword  { get; set; } = string.Empty;
     private int    LoggedInUserId;
+
+    private bool ShowLoginQrButton => Role.Equals("student", StringComparison.OrdinalIgnoreCase)
+        || Role.Equals("faculty", StringComparison.OrdinalIgnoreCase);
+    private bool showLoginQrModal;
+    private string? loginQrImageBase64;
+    private string? loginQrUrl;
+    private List<string> loginQrAlternateIps = new();
+
+    private void OpenLoginQrModal()
+    {
+        var lanIps = NetworkUrlHelper.GetLanIpAddresses();
+        var primaryIp = lanIps.FirstOrDefault();
+        var loginUri = NavManager.ToAbsoluteUri($"/login/{Role.ToLower()}");
+        loginQrUrl = NetworkUrlHelper.ToPhoneAccessibleUrl(loginUri, primaryIp);
+        loginQrAlternateIps = lanIps.Skip(1).ToList();
+        loginQrImageBase64 = LectureQrCodeHelper.GeneratePngBase64(loginQrUrl);
+        showLoginQrModal = true;
+    }
+
+    private void CloseLoginQrModal() => showLoginQrModal = false;
+
+    private string BuildLoginUrl(string ip)
+    {
+        var loginUri = NavManager.ToAbsoluteUri($"/login/{Role.ToLower()}");
+        return NetworkUrlHelper.ToPhoneAccessibleUrl(loginUri, ip);
+    }
 
     private void Login()
     {

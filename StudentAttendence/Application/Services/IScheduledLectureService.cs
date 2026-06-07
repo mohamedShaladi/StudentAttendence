@@ -16,4 +16,7 @@ public interface IScheduledLectureService
     Task MarkLectureAsCompletedAsync(int lectureId);
     Task SetLectureAttendanceAsync(int attendanceId, bool attended, int facultyMemberId);
     Task SetLectureAttendanceAsync(int attendanceId, bool attended);
+    Task<QrAttendanceResult> RecordAttendanceByQrAsync(int studentId, string qrPayload);
+    /// <summary>Creates attendance rows for an enrollment on all existing lectures of the term group.</summary>
+    Task EnsureAttendanceForEnrollmentAsync(int termStudentSubjectGroupId, int termGroupId);
 }

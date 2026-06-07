@@ -28,7 +28,7 @@ else
             @foreach (var t in allTerms)
             {
                 <option value="@t.Id" selected="@(t.Id == selectedTermId)">
-                    @t.TermType — @t.BeginYear / @t.EndYear (@t.Code)
+                    @t.TermType — @t.BeginYear / @t.EndYear
                 </option>
             }
         </select>

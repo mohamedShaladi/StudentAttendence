@@ -50,11 +50,6 @@
                         </div>
 
                         <div class="mb-3">
-                            <label class="form-label">كود الترم</label>
-                            <input class="form-control" value="@termCode" disabled />
-                        </div>
-
-                        <div class="mb-3">
                             <label class="form-label">تاريخ بداية الفصل <span class="text-danger">*</span></label>
                             <InputDate @bind-Value="termStartAt" class="form-control" />
                         </div>
@@ -86,7 +81,6 @@
     private bool isSubmitting = false;
     private string? errorMessage;
     private int endYear => term.BeginYear + 1;
-    private string termCode => BuildTermCode(term.BeginYear, term.TermType);
 
     private DateOnly? termStartAt;
     private DateOnly? termEndAt;
@@ -95,12 +89,6 @@
     {
         term.BeginYear = DateTime.Today.Year;
         term.EndYear = endYear;
-    }
-
-    private static string BuildTermCode(int beginYear, TermType termType)
-    {
-        var end = beginYear + 1;
-        return $"{beginYear % 100:00}{end % 100:00}-{(int)termType}";
     }
 
     private async Task HandleValidSubmit()

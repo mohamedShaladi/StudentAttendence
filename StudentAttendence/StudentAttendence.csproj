@@ -6,6 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
     <UserSecretsId>4b066c78-87b6-4bed-bdd6-decbbfa01165</UserSecretsId>
+    <LaunchProfile>StudentAttendence</LaunchProfile>
   </PropertyGroup>
 
   <ItemGroup>

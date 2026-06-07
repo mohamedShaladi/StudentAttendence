@@ -26,7 +26,7 @@
                     <option value="0">— اختر الفصل —</option>
                     @foreach (var t in termsList)
                     {
-                        <option value="@t.Id">@t.TermType — @t.BeginYear/@t.EndYear (@t.Code)</option>
+                        <option value="@t.Id">@t.TermType — @t.BeginYear/@t.EndYear</option>
                     }
                 </select>
             </div>
@@ -135,9 +135,12 @@
                                                 {
                                                     <div class="text-muted fst-italic mt-1">- بدون قاعة -</div>
                                                 }
-                                                <div class="mt-1 pt-1 border-top border-light" @onclick:stopPropagation="true">
-                                                    <label class="form-label small mb-0 text-muted">الحالة</label>
-                                                    <select class="form-select form-select-sm" value="@((int)lec.Status)" @onchange="e => OnLectureStatusChanged(lec.Id, e)">
+                                                <div class="mt-1 pt-1 border-top border-light lecture-status-block" @onclick:stopPropagation="true">
+                                                    <div class="d-flex align-items-center gap-1 mb-1">
+                                                        <span class="lecture-status-dot @GetStatusDotClass(lec.Status)"></span>
+                                                        <label class="form-label small mb-0 text-muted">الحالة</label>
+                                                    </div>
+                                                    <select class="form-select form-select-sm lecture-status-select @GetStatusSelectClass(lec.Status)" value="@((int)lec.Status)" @onchange="e => OnLectureStatusChanged(lec.Id, e)">
                                                         @foreach (var st in Enum.GetValues<LectureStatus>())
                                                         {
                                                             <option value="@((int)st)">@LectureStatusDisplay(st)</option>
@@ -171,6 +174,34 @@
             }
             .lecture-card-clickable:hover {
                 box-shadow: 0 2px 8px rgba(13, 110, 253, 0.25) !important;
+            }
+            .lecture-status-dot {
+                width: 0.55rem;
+                height: 0.55rem;
+                border-radius: 50%;
+                flex-shrink: 0;
+            }
+            .lecture-status-dot-unspecified { background-color: #6c757d; }
+            .lecture-status-dot-not-done { background-color: #dc3545; }
+            .lecture-status-dot-done { background-color: #198754; }
+            .lecture-status-select {
+                font-weight: 600;
+                border-width: 2px;
+            }
+            .lecture-status-unspecified {
+                background-color: #e9ecef;
+                border-color: #6c757d;
+                color: #495057;
+            }
+            .lecture-status-not-done {
+                background-color: #f8d7da;
+                border-color: #dc3545;
+                color: #842029;
+            }
+            .lecture-status-done {
+                background-color: #d1e7dd;
+                border-color: #198754;
+                color: #0f5132;
             }
         </style>
     }
@@ -306,7 +337,11 @@
         {
             await ScheduledLectureService.UpdateLectureStatusAsync(lectureId, (LectureStatus)v);
             var lec = lecturesForGrid.FirstOrDefault(l => l.Id == lectureId);
-            if (lec != null) lec.Status = (LectureStatus)v;
+            if (lec != null)
+            {
+                lec.Status = (LectureStatus)v;
+                StateHasChanged();
+            }
         }
         catch (Exception ex)
         {
@@ -352,5 +387,19 @@
         LectureStatus.غير_منجزة => "غير منجزة",
         LectureStatus.منجزة => "منجزة",
         _ => s.ToString()
+    };
+
+    private static string GetStatusSelectClass(LectureStatus s) => s switch
+    {
+        LectureStatus.منجزة => "lecture-status-done",
+        LectureStatus.غير_منجزة => "lecture-status-not-done",
+        _ => "lecture-status-unspecified"
+    };
+
+    private static string GetStatusDotClass(LectureStatus s) => s switch
+    {
+        LectureStatus.منجزة => "lecture-status-dot-done",
+        LectureStatus.غير_منجزة => "lecture-status-dot-not-done",
+        _ => "lecture-status-dot-unspecified"
     };
 }

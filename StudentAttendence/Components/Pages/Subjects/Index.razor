@@ -54,10 +54,12 @@
                     </tr>
                 </thead>
                 <tbody>
+                    @{ var rowNumber = 0; }
                     @foreach (var subject in subjects)
                     {
+                        rowNumber++;
                         <tr>
-                            <td>@subject.Id</td>
+                            <td>@rowNumber</td>
                             <td>@subject.Symbol</td>
                             <td>@subject.Name</td>
                             <td>@subject.Units</td>

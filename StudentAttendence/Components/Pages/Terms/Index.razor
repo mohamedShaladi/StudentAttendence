@@ -155,10 +155,6 @@
                                         <div>@selectedTerm.TermType</div>
                                     </div>
                                     <div class="col-12 col-md-6">
-                                        <div class="text-muted">رمز الفصل</div>
-                                        <div dir="ltr">@selectedTerm.Code</div>
-                                    </div>
-                                    <div class="col-12 col-md-6">
                                         <div class="text-muted">تاريخ بداية الفصل</div>
                                         <div>@FormatTermDate(selectedTerm.StartAt)</div>
                                     </div>
@@ -523,7 +519,7 @@
                     <button type="button" class="btn-close" @onclick="CancelDelete"></button>
                 </div>
                 <div class="modal-body">
-                    <p>هل أنت متأكد من حذف الترم <strong>@termToDelete.Code</strong>؟</p>
+                    <p>هل أنت متأكد من حذف الفصل <strong>@FormatTermDisplay(termToDelete)</strong>؟</p>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" @onclick="CancelDelete">إلغاء</button>
@@ -709,11 +705,6 @@
                             <ValidationMessage For="@(() => newTerm.TermType)" />
                         </div>
 
-                        <div class="mb-0">
-                            <label class="form-label">كود الترم</label>
-                            <input class="form-control" value="@ComputedCode" disabled />
-                        </div>
-
                         <div class="mb-3 mt-3">
                             <label class="form-label">تاريخ بداية الفصل <span class="text-danger">*</span></label>
                             <InputDate @bind-Value="newTermStartAt" class="form-control" />
@@ -754,7 +745,7 @@
                     {
                         <div class="alert alert-danger" role="alert">@editTermDatesError</div>
                     }
-                    <p class="text-muted small mb-3">الفصل: <strong dir="ltr">@selectedTerm.Code</strong> — @selectedTerm.TermType</p>
+                    <p class="text-muted small mb-3">الفصل: <strong>@FormatTermDisplay(selectedTerm)</strong></p>
                     <div class="mb-3">
                         <label class="form-label">تاريخ بداية الفصل <span class="text-danger">*</span></label>
                         <InputDate @bind-Value="editTermDatesStartAt" class="form-control" />
@@ -932,7 +923,9 @@
     private bool isSavingTermDates = false;
 
     private int ComputedEndYear => newTerm.BeginYear + 1;
-    private string ComputedCode => BuildTermCode(newTerm.BeginYear, newTerm.TermType);
+
+    private static string FormatTermDisplay(Term term)
+        => $"{term.TermType} — {term.BeginYear}/{term.EndYear}";
 
     private bool showStudentSubjectsModal = false;
     private Student? currentStudentForSubjects;
@@ -1125,12 +1118,6 @@
         }
     }
 
-    private static string BuildTermCode(int beginYear, TermType termType)
-    {
-        var endYear = beginYear + 1;
-        return $"{beginYear % 100:00}{endYear % 100:00}-{(int)termType}";
-    }
-
     private static string FormatTermDate(DateTime? utcDate)
     {
         if (!utcDate.HasValue) return "—";
@@ -1176,7 +1163,6 @@
 
             // Keep computed fields consistent; service also enforces these.
             newTerm.EndYear = ComputedEndYear;
-            newTerm.Code = ComputedCode;
 
             await TermService.CreateAsync(newTerm);
             successMessage = "تم إضافة الترم بنجاح";

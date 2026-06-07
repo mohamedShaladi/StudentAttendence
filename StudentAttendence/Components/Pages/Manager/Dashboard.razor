@@ -1,17 +1,414 @@
 @page "/manager"
 @layout MainLayout
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+@using System.Globalization
+@using StudentAttendence.Application.Services
+@inject IDashboardService DashboardService
+@inject IJSRuntime JS
 
 <PageTitle>لوحة تحكم الإدارة</PageTitle>
 
-<div class="row mt-4">
-    <div class="col-12">
-        <div class="card shadow-sm border-0">
-            <div class="card-body">
-                <h2 class="card-title text-primary"><i class="bi bi-shield-lock"></i> لوحة تحكم الإدارة</h2>
-                <p class="lead">أهلاً بك في نظام إدارة حضور الطلاب.</p>
-                <hr />
-                <p>استخدم القائمة الجانبية لإدارة الكليات، الطلاب، القاعات الدراسية، والفصول.</p>
+@if (isLoading)
+{
+    <div class="text-center my-5">
+        <div class="spinner-border text-primary" role="status"></div>
+    </div>
+}
+else if (dashboard == null)
+{
+    <div class="alert alert-danger mt-4">تعذر تحميل بيانات لوحة التحكم.</div>
+}
+else
+{
+    <div class="dashboard-hero mt-3 mb-4 p-4 rounded-4 text-white">
+        <h2 class="fw-bold mb-1">🛡️ لوحة تحكم الإدارة</h2>
+        <p class="mb-0 opacity-75">ملخص شامل للطلاب، المحاضرات، والحضور في النظام</p>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body py-3 d-flex flex-wrap align-items-end gap-3">
+            <div>
+                <label class="form-label small text-muted mb-1">تاريخ التقرير</label>
+                <InputDate TValue="DateOnly?" @bind-Value="selectedDate" class="form-control form-control-sm" @bind-Value:after="OnSelectedDateChangedAsync" />
+            </div>
+            <div class="small text-muted pb-1">
+                @if (isDailyLoading)
+                {
+                    <span class="spinner-border spinner-border-sm text-primary ms-2"></span>
+                }
+                else if (selectedDate == DateOnly.FromDateTime(DateTime.Today))
+                {
+                    <span class="badge bg-primary">اليوم</span>
+                }
+                else
+                {
+                    <span>عرض بيانات يوم @SelectedDateLabel</span>
+                }
+                @if (dailyCharts != null)
+                {
+                    <span class="ms-2">— @dailyCharts.DayLectures محاضرة</span>
+                }
             </div>
         </div>
     </div>
-</div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white fw-bold border-0 pt-3">📊 نسبة الحضور — @SelectedDateLabel</div>
+                <div class="card-body">
+                    @if (dailyCharts == null || dailyCharts.TotalAttendanceSlots == 0)
+                    {
+                        <p class="text-muted small mb-0">لا توجد سجلات حضور في هذا اليوم.</p>
+                    }
+                    else
+                    {
+                        <div class="display-6 fw-bold text-success mb-1">@dailyCharts.OverallAttendanceRate%</div>
+                        <p class="small text-muted mb-3">
+                            @dailyCharts.TotalAttendancePresent حاضر من @dailyCharts.TotalAttendanceSlots سجل
+                        </p>
+                        <div class="chart-box">
+                            <canvas id="chart-attendance-overview"></canvas>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white fw-bold border-0 pt-3">📚 الحضور حسب المادة — @SelectedDateLabel</div>
+                <div class="card-body">
+                    @if (dailyCharts == null || !dailyCharts.AttendanceBySubject.Any())
+                    {
+                        <p class="text-muted small mb-0">لا يوجد حضور مسجل للمواد في هذا اليوم.</p>
+                    }
+                    else
+                    {
+                        <p class="small text-muted mb-2">عدد الطلاب الحاضرين لكل مادة</p>
+                        <div class="chart-box">
+                            <canvas id="chart-subjects-attendance"></canvas>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white fw-bold border-0 pt-3">📅 المحاضرات حسب الحالة — @SelectedDateLabel</div>
+                <div class="card-body">
+                    @if (dailyCharts == null || !dailyCharts.LecturesByStatus.Any())
+                    {
+                        <p class="text-muted small mb-0">لا توجد محاضرات في هذا اليوم.</p>
+                    }
+                    else
+                    {
+                        <div class="chart-box">
+                            <canvas id="chart-lectures-status"></canvas>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (dashboard.CurrentTerm != null)
+    {
+        var term = dashboard.CurrentTerm;
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white fw-bold border-0 pt-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span>📚 الفصل الحالي: @term.Label</span>
+                <span class="badge @(term.SchedulePosted ? "bg-success" : "bg-warning text-dark")">
+                    @(term.SchedulePosted ? "الجدول معتمد" : "الجدول غير معتمد")
+                </span>
+            </div>
+            <div class="card-body">
+                <div class="row g-3 text-center">
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <div class="term-stat-value fw-bold text-primary">@term.EnrolledStudents</div>
+                        <div class="small text-muted">طلاب مسجلون</div>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <div class="term-stat-value fw-bold text-primary">@term.SubjectCount</div>
+                        <div class="small text-muted">مواد</div>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <div class="term-stat-value fw-bold text-primary">@term.GroupCount</div>
+                        <div class="small text-muted">مجموعات</div>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <div class="term-stat-value fw-bold text-primary">@term.LectureCount</div>
+                        <div class="small text-muted">محاضرات</div>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <div class="term-stat-value fw-bold text-success">@term.CompletedLectures</div>
+                        <div class="small text-muted">محاضرات منجزة</div>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <div class="term-stat-value fw-bold text-success">@term.AttendanceRate%</div>
+                        <div class="small text-muted">نسبة حضور الفصل</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white fw-bold border-0 pt-3">🕐 اليوم</div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-6">
+                            <div class="today-box rounded-3 p-3 text-center">
+                                <div class="fw-bold fs-3 text-primary">@dashboard.TodayLectures</div>
+                                <div class="small text-muted">محاضرات اليوم</div>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="today-box rounded-3 p-3 text-center">
+                                <div class="fw-bold fs-3 text-success">@dashboard.TodayPresentCount</div>
+                                <div class="small text-muted">حضور اليوم (@dashboard.TodayAttendanceSlots)</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-header bg-white fw-bold border-0 pt-3">📋 آخر المحاضرات المنجزة</div>
+                <div class="card-body p-0">
+                    @if (!dashboard.RecentLectures.Any())
+                    {
+                        <p class="text-muted small p-3 mb-0">لا توجد محاضرات منجزة بعد.</p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-sm table-hover mb-0 align-middle">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>المادة</th>
+                                        <th>التاريخ</th>
+                                        <th>الحضور</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var row in dashboard.RecentLectures)
+                                    {
+                                        <tr>
+                                            <td>
+                                                <div class="fw-semibold small">@row.SubjectName</div>
+                                                <div class="text-muted" style="font-size:0.75rem;">@row.GroupLabel — @row.FacultyName</div>
+                                            </td>
+                                            <td class="small">@row.OccurrenceDate.ToString("d-M-yyyy", CultureInfo.InvariantCulture)</td>
+                                            <td class="small">
+                                                <span class="badge @GetRateBadgeClass(row.Rate)">@row.Rate%</span>
+                                                <span class="text-muted">(@row.PresentCount/@row.TotalCount)</span>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        @foreach (var card in SummaryCards)
+        {
+            <div class="col-6 col-md-4 col-xl-2">
+                <div class="card border-0 shadow-sm h-100 summary-card">
+                    <div class="card-body text-center py-3">
+                        <div class="summary-icon mb-2">@card.Icon</div>
+                        <div class="summary-value fw-bold">@card.Value</div>
+                        <div class="summary-label small text-muted">@card.Label</div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+<style>
+    .dashboard-hero {
+        background: linear-gradient(135deg, #0b3d91 0%, #1a7f5a 100%);
+    }
+
+    .summary-card {
+        border-radius: 12px;
+    }
+
+    .summary-icon {
+        font-size: 1.6rem;
+    }
+
+    .summary-value {
+        font-size: 1.5rem;
+        color: #0b3d91;
+    }
+
+    .chart-box {
+        height: 220px;
+        position: relative;
+    }
+
+    .term-stat-value {
+        font-size: 1.4rem;
+    }
+
+    .today-box {
+        background: #f0f4fa;
+    }
+</style>
+
+@code {
+    private AdminDashboardDto? dashboard;
+    private DailyDashboardChartsDto? dailyCharts;
+    private DateOnly? selectedDate = DateOnly.FromDateTime(DateTime.Today);
+    private bool isLoading = true;
+    private bool isDailyLoading;
+    private bool _pendingChartRender;
+    private IJSObjectReference? _chartModule;
+
+    private string SelectedDateLabel =>
+        selectedDate?.ToString("d-M-yyyy", CultureInfo.InvariantCulture) ?? "—";
+
+    private IEnumerable<(string Icon, string Value, string Label)> SummaryCards =>
+        dashboard == null
+            ? []
+            :
+            [
+                ("👨‍🎓", dashboard.TotalStudents.ToString(), "الطلاب"),
+                ("👨‍🏫", dashboard.TotalFaculty.ToString(), "أعضاء التدريس"),
+                ("📚", dashboard.TotalSubjects.ToString(), "المواد"),
+                ("📅", dashboard.TotalTerms.ToString(), "الفصول"),
+                ("🏫", dashboard.TotalRooms.ToString(), "القاعات"),
+                ("🎓", dashboard.CompletedLectures.ToString(), "محاضرات منجزة")
+            ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            dashboard = await DashboardService.GetAdminDashboardAsync();
+            if (selectedDate.HasValue)
+                dailyCharts = await DashboardService.GetDailyChartsAsync(selectedDate.Value);
+            _pendingChartRender = dailyCharts != null;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Dashboard load error: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_pendingChartRender && dailyCharts != null)
+        {
+            _pendingChartRender = false;
+            await RenderChartsAsync();
+        }
+    }
+
+    private async Task OnSelectedDateChangedAsync()
+    {
+        if (!selectedDate.HasValue)
+            return;
+
+        isDailyLoading = true;
+        StateHasChanged();
+
+        try
+        {
+            dailyCharts = await DashboardService.GetDailyChartsAsync(selectedDate.Value);
+            _pendingChartRender = true;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Daily charts load error: {ex.Message}");
+        }
+        finally
+        {
+            isDailyLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task RenderChartsAsync()
+    {
+        if (dailyCharts == null)
+            return;
+
+        try
+        {
+            _chartModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/dashboardCharts.js");
+            await _chartModule.InvokeVoidAsync("destroyAll");
+
+            if (dailyCharts.TotalAttendanceSlots > 0)
+            {
+                await RenderSliceChart("chart-attendance-overview", "doughnut", dailyCharts.AttendanceOverview);
+            }
+
+            if (dailyCharts.AttendanceBySubject.Any())
+            {
+                await RenderSliceChart("chart-subjects-attendance", "bar", dailyCharts.AttendanceBySubject, showLegend: false);
+            }
+
+            if (dailyCharts.LecturesByStatus.Any())
+            {
+                await RenderSliceChart("chart-lectures-status", "doughnut", dailyCharts.LecturesByStatus);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Chart render error: {ex.Message}");
+        }
+    }
+
+    private async Task RenderSliceChart(string canvasId, string type, List<ChartSliceDto> slices, bool showLegend = true)
+    {
+        if (_chartModule == null || !slices.Any())
+            return;
+
+        await _chartModule.InvokeVoidAsync(
+            "renderChart",
+            canvasId,
+            type,
+            slices.Select(x => x.Label).ToArray(),
+            slices.Select(x => x.Value).ToArray(),
+            slices.Select(x => x.Color).ToArray(),
+            new { showLegend });
+    }
+
+    private static string GetRateBadgeClass(double rate) => rate switch
+    {
+        >= 80 => "bg-success",
+        >= 50 => "bg-warning text-dark",
+        _ => "bg-danger"
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_chartModule != null)
+        {
+            try
+            {
+                await _chartModule.InvokeVoidAsync("destroyAll");
+                await _chartModule.DisposeAsync();
+            }
+            catch
+            {
+                // ignore disposal errors
+            }
+        }
+    }
+}

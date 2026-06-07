@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using StudentAttendence.Domain.Entities;
 using StudentAttendence.Domain.Enums;
 using StudentAttendence.Infrastructure.Data;
@@ -195,6 +195,110 @@ public class ScheduledLectureService : IScheduledLectureService
     public Task SetLectureAttendanceAsync(int attendanceId, bool attended)
         => SetLectureAttendanceCoreAsync(attendanceId, attended, facultyMemberId: null);
 
+    public async Task<QrAttendanceResult> RecordAttendanceByQrAsync(int studentId, string qrPayload)
+    {
+        if (!LectureQrCodeHelper.TryParsePayload(qrPayload, out var lectureId, out var qrGuid))
+        {
+            return new QrAttendanceResult
+            {
+                Success = false,
+                Message = "رمز QR غير صالح."
+            };
+        }
+
+        var lec = await _db.ScheduledLectures
+            .Include(l => l.TermGroupSchedule)
+                .ThenInclude(s => s!.TermGroup)
+                    .ThenInclude(tg => tg!.SubjectTerm)
+                        .ThenInclude(st => st!.Subject)
+            .FirstOrDefaultAsync(l => l.Id == lectureId && l.Qr == qrGuid);
+
+        if (lec == null)
+        {
+            return new QrAttendanceResult
+            {
+                Success = false,
+                Message = "المحاضرة غير موجودة أو الرمز غير صحيح."
+            };
+        }
+
+        const LectureStatus cancelledStatus = (LectureStatus)1;
+        if (lec.Status == cancelledStatus)
+        {
+            return new QrAttendanceResult
+            {
+                Success = false,
+                Message = "هذه المحاضرة ملغاة ولا يمكن تسجيل الحضور."
+            };
+        }
+
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        if (lec.OccurrenceDate != today)
+        {
+            return new QrAttendanceResult
+            {
+                Success = false,
+                Message = $"تسجيل الحضور متاح فقط في يوم المحاضرة ({lec.OccurrenceDate:yyyy-MM-dd})."
+            };
+        }
+
+        var termGroupId = lec.TermGroupSchedule!.TermGroupId;
+        var subjectName = lec.TermGroupSchedule.TermGroup!.SubjectTerm!.Subject!.Name;
+
+        var enrollment = await _db.TermStudentSubjectGroups
+            .Include(sg => sg.TermStudent)
+            .FirstOrDefaultAsync(sg =>
+                sg.TermGroupId == termGroupId
+                && sg.TermStudent!.StudentId == studentId
+                && sg.TermStudent.TermId == lec.TermId);
+
+        if (enrollment == null)
+        {
+            return new QrAttendanceResult
+            {
+                Success = false,
+                Message = "أنت غير مسجل في مجموعة هذه المحاضرة."
+            };
+        }
+
+        await EnsureLectureAttendanceRecordsAsync(lec);
+
+        var attendance = await _db.LectureAttendances
+            .FirstOrDefaultAsync(a =>
+                a.ScheduledLectureId == lectureId
+                && a.TermStudentSubjectGroupId == enrollment.Id);
+
+        if (attendance == null)
+        {
+            return new QrAttendanceResult
+            {
+                Success = false,
+                Message = "تعذر إنشاء سجل الحضور."
+            };
+        }
+
+        if (attendance.Attended)
+        {
+            return new QrAttendanceResult
+            {
+                Success = true,
+                AlreadyAttended = true,
+                SubjectName = subjectName,
+                Message = "تم تسجيل حضورك مسبقاً."
+            };
+        }
+
+        attendance.Attended = true;
+        await _db.SaveChangesAsync();
+
+        return new QrAttendanceResult
+        {
+            Success = true,
+            SubjectName = subjectName,
+            Message = "تم تسجيل حضورك بنجاح."
+        };
+    }
+
     private async Task<ScheduledLecture?> LoadLectureForDetailAsync(int lectureId)
         => await _db.ScheduledLectures
             .AsNoTracking()
@@ -239,7 +343,7 @@ public class ScheduledLectureService : IScheduledLectureService
         {
             LectureId = lec.Id,
             TermId = lec.TermId,
-            TermLabel = $"{term.TermType} — {term.BeginYear}/{term.EndYear} ({term.Code})",
+            TermLabel = $"{term.TermType} — {term.BeginYear}/{term.EndYear}",
             OccurrenceDate = lec.OccurrenceDate,
             DayName = GetDayNameAr(lec.OccurrenceDate.DayOfWeek),
             PeriodLabel = FormatPeriodLabel(sch.StartTime, sch.EndTime),
@@ -264,8 +368,23 @@ public class ScheduledLectureService : IScheduledLectureService
         if (lec == null)
             throw new InvalidOperationException("المحاضرة غير موجودة أو لا تملك صلاحية الوصول إليها.");
 
-        lec.Status = LectureStatus.منجزة;
+        await EnsureLectureAttendanceRecordsAsync(lec);
+    }
 
+    private async Task EnsureLectureAttendanceRecordsAsync(ScheduledLecture lec)
+    {
+        if (lec.TermGroupSchedule == null)
+        {
+            lec = await _db.ScheduledLectures
+                .Include(l => l.TermGroupSchedule)
+                .FirstAsync(l => l.Id == lec.Id);
+        }
+
+        const LectureStatus completedStatus = (LectureStatus)2;
+        if (lec.Status != completedStatus)
+            lec.Status = completedStatus;
+
+        var lectureId = lec.Id;
         var termGroupId = lec.TermGroupSchedule!.TermGroupId;
         var enrollmentIds = await _db.TermStudentSubjectGroups
             .Where(sg => sg.TermGroupId == termGroupId)
@@ -289,6 +408,46 @@ public class ScheduledLectureService : IScheduledLectureService
         }
 
         await _db.SaveChangesAsync();
+    }
+
+    public async Task EnsureAttendanceForEnrollmentAsync(int termStudentSubjectGroupId, int termGroupId)
+    {
+        var scheduleIds = await _db.TermGroupSchedules
+            .Where(s => s.TermGroupId == termGroupId)
+            .Select(s => s.Id)
+            .ToListAsync();
+
+        if (scheduleIds.Count == 0)
+            return;
+
+        var lectureIds = await _db.ScheduledLectures
+            .Where(l => scheduleIds.Contains(l.TermGroupScheduleId))
+            .Select(l => l.Id)
+            .ToListAsync();
+
+        if (lectureIds.Count == 0)
+            return;
+
+        var existingLectureIds = await _db.LectureAttendances
+            .Where(a => a.TermStudentSubjectGroupId == termStudentSubjectGroupId)
+            .Select(a => a.ScheduledLectureId)
+            .ToListAsync();
+
+        var existingSet = existingLectureIds.ToHashSet();
+        var added = false;
+        foreach (var lectureId in lectureIds.Where(id => !existingSet.Contains(id)))
+        {
+            _db.LectureAttendances.Add(new LectureAttendance
+            {
+                ScheduledLectureId = lectureId,
+                TermStudentSubjectGroupId = termStudentSubjectGroupId,
+                Attended = false
+            });
+            added = true;
+        }
+
+        if (added)
+            await _db.SaveChangesAsync();
     }
 
     private async Task SetLectureAttendanceCoreAsync(int attendanceId, bool attended, int? facultyMemberId)
