@@ -410,6 +410,79 @@ public class ScheduledLectureService : IScheduledLectureService
         await _db.SaveChangesAsync();
     }
 
+    public async Task<List<StudentTermOptionDto>> GetStudentTermsAsync(int studentId)
+    {
+        var rows = await _db.TermStudents
+            .AsNoTracking()
+            .Where(ts => ts.StudentId == studentId)
+            .Select(ts => new
+            {
+                ts.TermId,
+                ts.Term!.TermType,
+                ts.Term.BeginYear,
+                ts.Term.EndYear
+            })
+            .OrderByDescending(t => t.BeginYear)
+            .ThenByDescending(t => t.TermType)
+            .ToListAsync();
+
+        return rows.Select(t => new StudentTermOptionDto
+        {
+            TermId = t.TermId,
+            Label = $"{t.TermType} — {t.BeginYear}/{t.EndYear}"
+        }).ToList();
+    }
+
+    public async Task<StudentAttendanceSummaryDto> GetStudentAttendanceAsync(int studentId, int termId)
+    {
+        var rows = await _db.LectureAttendances
+            .AsNoTracking()
+            .Where(a => a.TermStudentSubjectGroup!.TermStudent!.StudentId == studentId
+                && a.ScheduledLecture!.TermId == termId)
+            .Select(a => new
+            {
+                a.Id,
+                a.Attended,
+                a.ScheduledLecture!.OccurrenceDate,
+                StartTime = a.ScheduledLecture.TermGroupSchedule!.StartTime,
+                EndTime = a.ScheduledLecture.TermGroupSchedule.EndTime,
+                RoomName = a.ScheduledLecture.TermGroupSchedule.Room != null
+                    ? a.ScheduledLecture.TermGroupSchedule.Room.Name
+                    : null,
+                SubjectName = a.ScheduledLecture.TermGroupSchedule.TermGroup!.SubjectTerm!.Subject!.Name,
+                SubjectSymbol = a.ScheduledLecture.TermGroupSchedule.TermGroup.SubjectTerm.Subject.Symbol,
+                GroupName = a.ScheduledLecture.TermGroupSchedule.TermGroup.GroupName,
+                TermType = a.ScheduledLecture.Term!.TermType,
+                BeginYear = a.ScheduledLecture.Term.BeginYear,
+                EndYear = a.ScheduledLecture.Term.EndYear
+            })
+            .OrderByDescending(x => x.OccurrenceDate)
+            .ThenByDescending(x => x.StartTime)
+            .ToListAsync();
+
+        var items = rows.Select(r => new StudentAttendanceItemDto
+        {
+            AttendanceId = r.Id,
+            OccurrenceDate = r.OccurrenceDate,
+            DayName = GetDayNameAr(r.OccurrenceDate.DayOfWeek),
+            PeriodLabel = FormatPeriodLabel(r.StartTime, r.EndTime),
+            SubjectName = r.SubjectName,
+            SubjectSymbol = r.SubjectSymbol,
+            GroupLabel = GetGroupNameLabel(r.GroupName),
+            RoomName = r.RoomName,
+            TermLabel = $"{r.TermType} — {r.BeginYear}/{r.EndYear}",
+            Attended = r.Attended
+        }).ToList();
+
+        return new StudentAttendanceSummaryDto
+        {
+            PresentCount = items.Count(i => i.Attended),
+            AbsentCount = items.Count(i => !i.Attended),
+            Present = items.Where(i => i.Attended).ToList(),
+            Absent = items.Where(i => !i.Attended).ToList()
+        };
+    }
+
     public async Task EnsureAttendanceForEnrollmentAsync(int termStudentSubjectGroupId, int termGroupId)
     {
         var scheduleIds = await _db.TermGroupSchedules

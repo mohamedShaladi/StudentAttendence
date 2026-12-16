@@ -1,0 +1,234 @@
+@page "/student/attendance"
+@layout StudentLayout
+@using StudentAttendence.Application.Services
+@inject CurrentUserState UserState
+@inject IScheduledLectureService ScheduledLectureService
+@inject NavigationManager NavManager
+
+<PageTitle>سجل الحضور</PageTitle>
+
+@if (isLoading)
+{
+    <div class="text-center my-5">
+        <div class="spinner-border text-success" role="status">
+            <span class="visually-hidden">جاري التحميل...</span>
+        </div>
+    </div>
+}
+else if (loadFailed)
+{
+    <div class="alert alert-danger mt-4">تعذر تحميل سجل الحضور. المرجو تسجيل الدخول مرة أخرى.</div>
+}
+else
+{
+    <div class="mt-4 mb-3 d-flex flex-wrap align-items-end justify-content-between gap-3">
+        <div>
+            <h2 class="fw-bold mb-1" style="color:#0b3d91;">📋 سجل الحضور</h2>
+            <p class="text-muted small mb-0">عرض المحاضرات حسب الفصل الدراسي.</p>
+        </div>
+        <div style="min-width:220px;">
+            <label class="form-label small text-muted mb-1">الفصل الدراسي</label>
+            @if (!terms.Any())
+            {
+                <div class="form-control form-control-sm bg-light text-muted">لا توجد فصول مسجّلة</div>
+            }
+            else
+            {
+                <select class="form-select form-select-sm" value="@selectedTermId" @onchange="OnTermChangedAsync">
+                    @foreach (var term in terms)
+                    {
+                        <option value="@term.TermId">@term.Label</option>
+                    }
+                </select>
+            }
+        </div>
+    </div>
+
+    @if (!terms.Any())
+    {
+        <div class="alert alert-info">لست مسجلاً في أي فصل دراسي حالياً.</div>
+    }
+    else if (isRefreshing)
+    {
+        <div class="text-center my-4">
+            <div class="spinner-border spinner-border-sm text-success" role="status"></div>
+        </div>
+    }
+    else if (summary == null)
+    {
+        <div class="alert alert-warning">لا توجد بيانات حضور لهذا الفصل.</div>
+    }
+    else
+    {
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-md-3">
+                <div class="card border-0 shadow-sm h-100" style="border-radius:12px;border-left:4px solid #198754 !important;">
+                    <div class="card-body py-3">
+                        <div class="text-muted small">حاضر</div>
+                        <div class="fw-bold fs-4 text-success">@summary.PresentCount</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-0 shadow-sm h-100" style="border-radius:12px;border-left:4px solid #dc3545 !important;">
+                    <div class="card-body py-3">
+                        <div class="text-muted small">غائب</div>
+                        <div class="fw-bold fs-4 text-danger">@summary.AbsentCount</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-0 shadow-sm h-100" style="border-radius:12px;border-left:4px solid #0b3d91 !important;">
+                    <div class="card-body py-3">
+                        <div class="text-muted small">الإجمالي</div>
+                        <div class="fw-bold fs-4" style="color:#0b3d91;">@summary.TotalCount</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-0 shadow-sm h-100" style="border-radius:12px;border-left:4px solid #0d6efd !important;">
+                    <div class="card-body py-3">
+                        <div class="text-muted small">نسبة الحضور</div>
+                        <div class="fw-bold fs-4" style="color:#0d6efd;">@summary.AttendanceRate%</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <ul class="nav nav-tabs mb-3">
+            <li class="nav-item">
+                <button type="button"
+                        class="nav-link @(activeTab == "present" ? "active" : "")"
+                        @onclick='() => activeTab = "present"'>
+                    حاضر (@summary.PresentCount)
+                </button>
+            </li>
+            <li class="nav-item">
+                <button type="button"
+                        class="nav-link @(activeTab == "absent" ? "active" : "")"
+                        @onclick='() => activeTab = "absent"'>
+                    غائب (@summary.AbsentCount)
+                </button>
+            </li>
+        </ul>
+
+        @if (!ActiveItems.Any())
+        {
+            <div class="alert alert-info">@EmptyMessage</div>
+        }
+        else
+        {
+            <div class="card border-0 shadow-sm" style="border-radius:12px;overflow:hidden;">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0 align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th>التاريخ</th>
+                                <th>اليوم</th>
+                                <th>المادة</th>
+                                <th>الوقت</th>
+                                <th>القاعة</th>
+                                <th>الحالة</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in ActiveItems)
+                            {
+                                <tr>
+                                    <td>@item.OccurrenceDate.ToString("yyyy-MM-dd")</td>
+                                    <td>@item.DayName</td>
+                                    <td>
+                                        <span class="badge bg-secondary me-1">@item.SubjectSymbol</span>
+                                        @item.SubjectName
+                                        <div class="small text-muted">@item.GroupLabel</div>
+                                    </td>
+                                    <td style="direction:ltr;text-align:right;">@item.PeriodLabel</td>
+                                    <td>@(string.IsNullOrEmpty(item.RoomName) ? "—" : item.RoomName)</td>
+                                    <td><span class="badge @BadgeClass">@BadgeText</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+    }
+}
+
+@code {
+    private StudentAttendanceSummaryDto? summary;
+    private List<StudentTermOptionDto> terms = new();
+    private int? selectedTermId;
+    private bool isLoading = true;
+    private bool isRefreshing;
+    private bool loadFailed;
+    private string activeTab = "present";
+
+    private List<StudentAttendanceItemDto> ActiveItems =>
+        activeTab == "present"
+            ? summary?.Present ?? new()
+            : summary?.Absent ?? new();
+
+    private string EmptyMessage => activeTab == "present"
+        ? "لا توجد محاضرات حضرتها في هذا الفصل."
+        : "لا توجد محاضرات غائبة في هذا الفصل.";
+
+    private string BadgeClass => activeTab == "present" ? "bg-success" : "bg-danger";
+    private string BadgeText => activeTab == "present" ? "حاضر" : "غائب";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!UserState.IsLoggedIn || UserState.Role != "student" || !UserState.UserId.HasValue)
+        {
+            NavManager.NavigateTo("/login/student");
+            return;
+        }
+
+        try
+        {
+            var studentId = UserState.UserId.Value;
+            terms = await ScheduledLectureService.GetStudentTermsAsync(studentId);
+            selectedTermId = terms.FirstOrDefault()?.TermId;
+
+            if (selectedTermId.HasValue)
+                await LoadAttendanceAsync(studentId, selectedTermId.Value);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading student attendance: {ex.Message}");
+            loadFailed = true;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task OnTermChangedAsync(ChangeEventArgs e)
+    {
+        if (!UserState.UserId.HasValue)
+            return;
+
+        if (!int.TryParse(e.Value?.ToString(), out var termId))
+            return;
+
+        selectedTermId = termId;
+        activeTab = "present";
+        isRefreshing = true;
+        try
+        {
+            await LoadAttendanceAsync(UserState.UserId.Value, termId);
+        }
+        finally
+        {
+            isRefreshing = false;
+        }
+    }
+
+    private async Task LoadAttendanceAsync(int studentId, int termId)
+    {
+        summary = await ScheduledLectureService.GetStudentAttendanceAsync(studentId, termId);
+        if (summary.PresentCount == 0 && summary.AbsentCount > 0)
+            activeTab = "absent";
+    }
+}
